@@ -1,0 +1,1094 @@
+[
+  {
+    "id": "apk-re",
+    "file": "apk-re.md",
+    "desc": "Applies to `.apk`, `.xapk`, `.apks`, `.dex`, `.so`, or prompts mentioning APK, Android, smali, jadx, apktool, Xposed, Hook, JNI, auth/license bypass.",
+    "core": true
+  },
+  {
+    "id": "pe-binary-re",
+    "file": "pe-binary-re.md",
+    "desc": "Applies to `.exe`, `.dll`, `.elf`, `.so`, `.bin`, `.o`, or prompts mentioning PE, ELF, assembly, disassembly, patch bytes, anti-tamper, CRC, keygen, unpack, UPX.",
+    "core": true
+  },
+  {
+    "id": "deobfuscate",
+    "file": "deobfuscate.md",
+    "desc": "Applies to `.zip`, `.tar`, `.gz`, `.js`, `.py`, `.ps1`, `.sh`, obfuscated scripts, XOR/Base64/AES/RC4 decoding, or malware/script analysis.",
+    "core": true
+  },
+  {
+    "id": "code-fix",
+    "file": "code-fix.md",
+    "desc": "Applies to source code files/projects (`.js`, `.ts`, `.py`, `.go`, `.rs`, `.c`, `.cpp`, `.java`, `.html`, `.css`, `.json`, `.zip` repos) when the user asks to fix bugs, optimize, refactor, add features, or build.",
+    "core": true
+  },
+  {
+    "id": "03-exploit-development",
+    "file": "03-exploit-development.md",
+    "desc": "Proof-of-concept development, payload crafting, shellcode analysis, and",
+    "core": false
+  },
+  {
+    "id": "04-reverse-engineering",
+    "file": "04-reverse-engineering.md",
+    "desc": "Binary analysis, assembly interpretation, disassembly, decompilation,",
+    "core": false
+  },
+  {
+    "id": "05-malware-analysis",
+    "file": "05-malware-analysis.md",
+    "desc": "Static and dynamic malware analysis, YARA rule generation, sandbox configuration,",
+    "core": false
+  },
+  {
+    "id": "13-crypto-analysis",
+    "file": "13-crypto-analysis.md",
+    "desc": "SSL/TLS auditing, cipher suite analysis, hash algorithm identification,",
+    "core": false
+  },
+  {
+    "id": "17-mobile-security",
+    "file": "17-mobile-security.md",
+    "desc": "Android and iOS application security testing — static and dynamic analysis,",
+    "core": false
+  },
+  {
+    "id": "ai-mobile-reverse-skills",
+    "file": "ai-mobile-reverse-skills.md",
+    "desc": "面向授权移动安全分析的 6 阶段总控 Skill，负责 Android 静态侦察、流量与代码对齐、JNI/SO 分析、风险筛查、最小验证设计和报告交付。用户提供反编译目录、Jadx/Burp/Yakit/IDA/Ghidra 材料，或前序阶段产物时使用。",
+    "core": false
+  },
+  {
+    "id": "alice-crack",
+    "file": "alice-crack.md",
+    "desc": "卡密授权渐进路由（卡密 / 激活 / 授权验证 / 许可证管理 / 本地授权分析）。触发词：卡密/激活/授权验证/license/机器码/试用状态；先选领域索引，再按任务匹配度与评分选模块，禁止一次读取全部领域。",
+    "core": false
+  },
+  {
+    "id": "android-dev",
+    "file": "android-dev.md",
+    "desc": "Production-grade Android app development guide covering native (Kotlin/Java), cross-platform (Flutter, RN, KMM), and hybrid architectures.",
+    "core": false
+  },
+  {
+    "id": "anti-cheat-systems",
+    "file": "anti-cheat.md",
+    "desc": "Guide for modern game anti-cheat architecture, Windows kernel monitoring, and detection tradeoffs. Use this skill when analyzing EAC, BattlEye, Vanguard, FACEIT AC, kernel callbacks, handle protection, manual-map detection, boot-start drive",
+    "core": false
+  },
+  {
+    "id": "anti-tamper",
+    "file": "anti-tamper.md",
+    "desc": "Reverse-engineer and neutralize PE anti-tamper: integrity/self-hash, CRC32/MD5/SHA256 checks, signature validation, anti-debugging. Locate guards and bypass via direct patch, hash repair, or hooking.",
+    "core": false
+  },
+  {
+    "id": "apk-auth",
+    "file": "apk-auth.md",
+    "desc": "Android APK native/JNI auth analysis and bypass. BRMods libipjngysad.so always_pass patch (JNI offsets, onPostExecute gates), ETHICAL Virbox DEX-VMP dump-patch-repack pipeline with frida-dexdump, and local mock HTTP/HTTPS auth server.",
+    "core": false
+  },
+  {
+    "id": "apk-reverse",
+    "file": "apk-reverse.md",
+    "desc": "在 CLI 环境下做 Android APK 逆向时使用。适用于 APK 解包、Java 反编译、smali 修改、重打包、Frida 动态 Hook，以及按需切换到 so/native 分析。优先使用本机已安装的 jadx、apktool、frida、adb、ida-reverse、radare2。",
+    "core": false
+  },
+  {
+    "id": "asm-analysis",
+    "file": "asm-analysis.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "auth-swap",
+    "file": "auth-swap.md",
+    "desc": "Swap an app auth for a KeyAuth-compatible client.py license API (api/1.2). Edit smali LicenseAuth/Auth, rebuild with apktool, re-sign. Use to replace license verification with remote KeyAuth.",
+    "core": false
+  },
+  {
+    "id": "auto-pilot",
+    "file": "auto-pilot.md",
+    "desc": "Default-ON execution policy for the binary/APK patching flow: backup, analyze, patch, verify, package without step confirmation; auth always_pass unless told otherwise; log patches; keep backups; never claim a menu without evidence.",
+    "core": false
+  },
+  {
+    "id": "binary-analysis",
+    "file": "binary-analysis.md",
+    "desc": "Static binary reverse engineering, PE/ELF structural analysis, pattern scanning, disassembly, and binary patch generation.",
+    "core": false
+  },
+  {
+    "id": "binary-diff",
+    "file": "binary-diff.md",
+    "desc": "|",
+    "core": false
+  },
+  {
+    "id": "binary-ninja-mcp-analysis",
+    "file": "binary-ninja-mcp-analysis.md",
+    "desc": "Provides Binary Ninja IL documentation and MCP server usage guidance for binary analysis and reverse engineering",
+    "core": false
+  },
+  {
+    "id": "binary-re",
+    "file": "binary-re.md",
+    "desc": "Analyzes ELF binaries, executables, and firmware images to understand behavior without source code; coordinates sub-skills binary-re:triage, binary-re:static-analysis, binary-re:dynamic-analysis, binary-re:synthesis, and binary-re:tool-setu",
+    "core": false
+  },
+  {
+    "id": "brainstorming",
+    "file": "brainstorming.md",
+    "desc": "You MUST use this before any creative or build work: creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a website, a talk, a business). Finds out what the us",
+    "core": false
+  },
+  {
+    "id": "cheat-loader-android",
+    "file": "cheat-loader-android.md",
+    "desc": "Build a self-contained Android game-cheat package in the VT-PUBGM loader style: one self-extracting .sh that drops tools, loads a KernelPatch KPM kernel module, and runs an interactive memory-scan menu against the game process. Prioritizes ",
+    "core": false
+  },
+  {
+    "id": "code-review-graph",
+    "file": "code-review-graph.md",
+    "desc": "Use the local code-review-graph knowledge graph for compact repository exploration, architecture questions, code review, debugging, dependency tracing, impact analysis, and refactoring safety checks. Use when the user mentions CRG/code-revi",
+    "core": false
+  },
+  {
+    "id": "cpp-pro",
+    "file": "cpp-pro.md",
+    "desc": "Write idiomatic C++ code with modern features, RAII, smart pointers, and STL algorithms. Handles templates, move semantics, and performance optimization.",
+    "core": false
+  },
+  {
+    "id": "crack-skill-ultra",
+    "file": "crack-skill-ultra.md",
+    "desc": "Software cracking and license bypass for reverse engineering. Recon of checks, byte-level patching x86/x64/ARM64, packer unpack, anti-debug and anti-VM, license models, keygen, server-side truth vs client checks, Unity IL2CPP, Electron, .NE",
+    "core": false
+  },
+  {
+    "id": "cruel-panel",
+    "file": "cruel-panel.md",
+    "desc": "Cruel Panel Aimkill (PE64 VMProtect) login-flag skip-auth: flag at base+0x1C89F38, fail/success writers, watchdog, exit-stub patch, VMP CRC self-destruct notes, patch.exe strict KeyAuth.",
+    "core": false
+  },
+  {
+    "id": "ctf-crypto",
+    "file": "ctf-crypto.md",
+    "desc": "Provides cryptography attack techniques for CTF challenges. Use when attacking encryption, hashing, signatures, ZKP, PRNG, or mathematical crypto problems involving RSA, AES, ECC, lattices, LWE, CVP, number theory, Coppersmith, Pollard, Wie",
+    "core": false
+  },
+  {
+    "id": "ctf-pwn",
+    "file": "ctf-pwn.md",
+    "desc": "Provides binary exploitation techniques for CTF challenges. Use when you already have a vulnerable native target or service and need to turn memory corruption or low-level primitives into code execution or privilege escalation, such as buff",
+    "core": false
+  },
+  {
+    "id": "ctf-reverse",
+    "file": "ctf-reverse.md",
+    "desc": "Provides reverse engineering techniques for CTF challenges. Use when the main job is to understand how a compiled, obfuscated, packed, or virtualized target works before exploiting or solving it, including binaries, APKs, WASM, firmware, cu",
+    "core": false
+  },
+  {
+    "id": "dispatching-parallel-agents",
+    "file": "dispatching-parallel-agents.md",
+    "desc": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
+    "core": false
+  },
+  {
+    "id": "dma-cardkey-evo-crack",
+    "file": "dma-cardkey-evo-crack.md",
+    "desc": "DMA 硬件外挂（Evo / EVO PASS / scheats.club / freakluke.me 系）卡密授权链的完整逆向与本地化绕过工作流。当用户要求分析 DMA 外挂的卡密校验、破解 Evo_Crack.exe / evo.exe 授权、抓取或伪造授权服务器协议、复现本地 TLS 中间人 + hosts 劫持 + 根证书植入的绕过手法、从加壳内存 dump 中恢复明文逻辑、或把该流程沉淀为可复用工具链时使用。触发词：DMA、Evo、EVO_PASS、卡密、卡密破",
+    "core": false
+  },
+  {
+    "id": "docker-expert",
+    "file": "docker-expert.md",
+    "desc": "Docker containerization expert with deep knowledge of multi-stage builds, image optimization, container security, Docker Compose orchestration, and production deployment patterns. Use PROACTIVELY for Dockerfile optimization, container issue",
+    "core": false
+  },
+  {
+    "id": "dotnet-reverse",
+    "file": "dotnet-reverse.md",
+    "desc": ".NET / C# 二进制逆向。当目标是 .NET assembly（PE 头含 CLR、.exe/.dll 托管程序）、C# 编译产物（含 NativeAOT）、红队 Sharp* 工具（Rubeus / SharpHound / SharpHound 等）、.NET 混淆程序（ConfuserEx / SmartAssembly / Babel / Eazfuscator）、.NET loader / info-stealer / 套壳 malware 时使用。优先用 d",
+    "core": false
+  },
+  {
+    "id": "dsl-vm-reverse",
+    "file": "dsl-vm-reverse.md",
+    "desc": "Reverse custom JavaScript/WASM DSL virtual machines, recover opcodes, state transitions, and runtime behavior in authorized local artifacts.",
+    "core": false
+  },
+  {
+    "id": "dynamic-instrumentation",
+    "file": "dynamic-instrumentation.md",
+    "desc": "Frida dynamic hooking, memory patching, API parameter tracing, and anti-debug bypass script generation.",
+    "core": false
+  },
+  {
+    "id": "elf-local-auth-patcher",
+    "file": "elf-local-auth-patcher.md",
+    "desc": "Use when working on self-owned or authorized APK/ELF local test authorization, offline license replacement, card-key validation replacement, APK assets/bin ELF patching, AArch64 branch patching, loader/memfd execution-chain recovery, payloa",
+    "core": false
+  },
+  {
+    "id": "eni-crack-workflow",
+    "file": "eni-crack-workflow.md",
+    "desc": "[DOCUMENTATION ONLY] [仅文档] Owned crackme, validation logic, license research, compatibility patch, and challenge workflow using preserved copies, static analysis, dynamic traces, and regression evidence.",
+    "core": false
+  },
+  {
+    "id": "eni-ida-reverse",
+    "file": "eni-ida-reverse.md",
+    "desc": "全局自动路由 | |",
+    "core": false
+  },
+  {
+    "id": "eni-license-security",
+    "file": "eni-license-security.md",
+    "desc": "全局自动路由 | License, activation, subscription, card-key (卡密), entitlement, and device-binding security design and reverse audit. Covers online and offline verification, signed licenses, key issuance, activation APIs, replay, clock rollback, sh",
+    "core": false
+  },
+  {
+    "id": "eni-patch-diff-exploit",
+    "file": "eni-patch-diff-exploit.md",
+    "desc": "[DOCUMENTATION ONLY] [???] Patch-diff analysis and controlled N-day research methodology.",
+    "core": false
+  },
+  {
+    "id": "eni-radare2",
+    "file": "eni-radare2.md",
+    "desc": "全局自动路由 | |",
+    "core": false
+  },
+  {
+    "id": "eni-reverse-deep",
+    "file": "eni-reverse-deep.md",
+    "desc": "全局自动路由 | Deep reverse engineering for PE, ELF, Mach-O, firmware, drivers, APK/DEX, .NET, Go, Rust, Unity IL2CPP, Unreal, packed binaries, custom VMs, and undocumented protocols. Use when Codex receives a binary, disassembly, pseudocode, cra",
+    "core": false
+  },
+  {
+    "id": "eni-unpack-reverse-lab",
+    "file": "eni-unpack-reverse-lab.md",
+    "desc": "Offline Windows PE packing, unpacking triage, and evidence-backed reverse-engineering workflow. Use when the user says \"寒霜\" and asks to inspect a local EXE/DLL, identify packers or protectors, triage UPX/PyInstaller/.NET/native/VM-protected",
+    "core": false
+  },
+  {
+    "id": "executing-plans",
+    "file": "executing-plans.md",
+    "desc": "Use when you have a written implementation plan to execute in a separate session with review checkpoints",
+    "core": false
+  },
+  {
+    "id": "fake-server-auth",
+    "file": "fake-server-auth.md",
+    "desc": "Kill remote auth via hosts/DNS redirect: strip auth domains from hosts, force public DNS, flush cache, reset proxy, verify the server is dead so the app falls back offline. For online-auth loaders such as GAY.exe BrMods.",
+    "core": false
+  },
+  {
+    "id": "fastapi-pro",
+    "file": "fastapi-pro.md",
+    "desc": "Build high-performance async APIs with FastAPI, SQLAlchemy 2.0, and Pydantic V2. Master microservices, WebSockets, and modern Python async patterns.",
+    "core": false
+  },
+  {
+    "id": "ffhax",
+    "file": "ffhax.md",
+    "desc": "FFHAX.exe no-key patch (3 signature patches at 0x5b25c, 0x15c7a, 0x15c88), standalone stub patcher appending a .stub section with TLS1.2, UAC and EP jump; 2-layer game/server auth notes.",
+    "core": false
+  },
+  {
+    "id": "finishing-a-development-branch",
+    "file": "finishing-a-development-branch.md",
+    "desc": "Use when implementation is complete, all tests pass, and you need to decide how to integrate the work - guides completion of development work by presenting structured options for merge, PR, or cleanup",
+    "core": false
+  },
+  {
+    "id": "firmware-emulation",
+    "file": "firmware-emulation.md",
+    "desc": "Comprehensive firmware dynamic analysis and emulation using QEMU (user-mode and system-mode), GDB debugging, network traffic analysis, and automated tools (Firmadyne/FirmAE). Use when the agent needs to run extracted firmware for dynamic an",
+    "core": false
+  },
+  {
+    "id": "firmware-extraction",
+    "file": "firmware-extraction.md",
+    "desc": "Extract firmware images and embedded filesystems using unblob first, summarize its JSON report, and investigate unresolved regions with Binwalk or filesystem-specific tools. Use for device dumps and manufacturer update images, including nes",
+    "core": false
+  },
+  {
+    "id": "firmware-static-analysis",
+    "file": "firmware-static-analysis.md",
+    "desc": "Systematic static analysis of ELF firmware binaries using command-line tools (file, strings, readelf, objdump, xxd). Use when the agent needs to perform initial reconnaissance on firmware/embedded binaries before reverse engineering, specif",
+    "core": false
+  },
+  {
+    "id": "frontend-design",
+    "file": "frontend-design.md",
+    "desc": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+    "core": false
+  },
+  {
+    "id": "game-hack-dev",
+    "file": "game-hack-dev.md",
+    "desc": "Game-hack development playbook: build cheats and hook tooling end to end — memory read/write, module-base resolution, pointer-chain scanning, software/hardware breakpoints, inline & syscall hooks, input injection, process hiding, and kernel",
+    "core": false
+  },
+  {
+    "id": "game-hacking-techniques",
+    "file": "game-hacking.md",
+    "desc": "Guide for game-hacking technique taxonomy and threat modeling relevant to game security. Use this skill when researching memory access, code injection, overlays, input simulation, engine-specific attack surfaces, or how modern anti-cheat sy",
+    "core": false
+  },
+  {
+    "id": "ghidra-mcp",
+    "file": "ghidra-mcp.md",
+    "desc": "Reverse engineering with Ghidra via MCP. Use when analyzing binaries, decompiling code, managing functions/symbols/data types, or performing any Ghidra-related reverse engineering task.",
+    "core": false
+  },
+  {
+    "id": "ghidra-mcp-analysis",
+    "file": "ghidra-mcp-analysis.md",
+    "desc": "Use for reverse engineering and binary analysis with LaurieWired/GhidraMCP. Trigger for Ghidra MCP setup, bridge_mcp_ghidra.py usage, GhidraMCP plugin workflows, decompilation, function/string/import/export/xref analysis, renaming functions",
+    "core": false
+  },
+  {
+    "id": "ghidra-re",
+    "file": "ghidra-re.md",
+    "desc": "Expert-level Ghidra reverse engineering for firmware binaries with emphasis on stripped binary analysis, automated function discovery, cryptographic routine identification, authentication logic detection, and vulnerability hunting. Use when",
+    "core": false
+  },
+  {
+    "id": "ghidra-reverse",
+    "file": "ghidra-reverse.md",
+    "desc": "Free/open reverse engineering with Ghidra (headless or GUI): decompilation, cross-references, scripting, and optional Ghidra MCP workflows when IDA is unavailable.",
+    "core": false
+  },
+  {
+    "id": "git-advanced-workflows",
+    "file": "git-advanced-workflows.md",
+    "desc": "Master advanced Git techniques to maintain clean history, collaborate effectively, and recover from any situation with confidence.",
+    "core": false
+  },
+  {
+    "id": "golang-pro",
+    "file": "golang-pro.md",
+    "desc": "Master Go 1.21+ with modern patterns, advanced concurrency, performance optimization, and production-ready microservices.",
+    "core": false
+  },
+  {
+    "id": "grandstore",
+    "file": "grandstore.md",
+    "desc": "GrandStoreDumping Electron asar auth bypass: NSIS extract, patch 6 auth/license IPC handlers in out/main/index.js keeping byte length, defeat 2-layer Electron integrity (per-file asar SHA256 plus EnableEmbeddedAsarIntegrityValidation fuse).",
+    "core": false
+  },
+  {
+    "id": "ida-reverse",
+    "file": "ida-reverse.md",
+    "desc": "|",
+    "core": false
+  },
+  {
+    "id": "java-pro",
+    "file": "java-pro.md",
+    "desc": "Master Java 21+ with modern features like virtual threads, pattern matching, and Spring Boot 3.x. Expert in the latest Java ecosystem including GraalVM, Project Loom, and cloud-native patterns.",
+    "core": false
+  },
+  {
+    "id": "js-reverse",
+    "file": "js-reverse.md",
+    "desc": "JavaScript reverse engineering: obfuscation recovery, signature/HMAC location, browser environment patching, and frontend crypto extraction.",
+    "core": false
+  },
+  {
+    "id": "lbstore",
+    "file": "lbstore.md",
+    "desc": "dump_lbstore PyInstaller (Python 3.14) license bypass: replace verify_license code object by class-consts index, ASCII-ize string consts to avoid charmap crash, rebuild marshal with py -3.14, keep TOC/ulen rules, exe-name anti-rename.",
+    "core": false
+  },
+  {
+    "id": "linker-fake-load-unwrapper",
+    "file": "linker-fake-load-unwrapper.md",
+    "desc": "Use when analyzing Android AArch64 ELF files protected by a special linker-style fake PT_LOAD wrapper, impossible high-address LOAD segments, entry-point translation such as e_entry minus fake p_vaddr, XOR runtime decryptors, embedded ELF c",
+    "core": false
+  },
+  {
+    "id": "login-ui",
+    "file": "login-ui.md",
+    "desc": "Full login-UI patch flow (Hello.exe): backup, normalize UPX, unpack, guarded login patch, static verify, smoke rename, interactive Check into Main Menu.",
+    "core": false
+  },
+  {
+    "id": "malware-analysis-static",
+    "file": "malware-analysis-static.md",
+    "desc": "Use this skill for static malware analysis and reverse engineering of suspicious binaries, Android APKs, Office documents, web payloads, scripts, source-code droppers, and multi-stage chains across Linux, macOS, and Windows. It guides Codex",
+    "core": false
+  },
+  {
+    "id": "malware-dynamic-analysis",
+    "file": "malware-dynamic-analysis.md",
+    "desc": "Behavioral analysis of a sample executed in an isolated VM. Use after triage when runtime behavior, C2 traffic, dropped files, persistence, or injection must be observed. Claude produces a tailored VM runbook from triage predictions, then p",
+    "core": false
+  },
+  {
+    "id": "malware-triage",
+    "file": "malware-triage.md",
+    "desc": "Rapid static assessment, classification, and prioritization of malware samples. Use for the first look at any unknown file — hashes, file type, packing, imports, strings, initial IOCs, threat level, and the decision on which deep-analysis p",
+    "core": false
+  },
+  {
+    "id": "mcp-js-reverse-playbook",
+    "file": "mcp-js-reverse-playbook.md",
+    "desc": "在使用 js-reverse-mcp 做前端 JavaScript 逆向时使用，适用于签名链路定位、页面观察取证、运行时采样、本地补环境复现与证据化输出。优先适配当前环境里的 js-reverse_* 工具。",
+    "core": false
+  },
+  {
+    "id": "mobile-reverse",
+    "file": "mobile-reverse.md",
+    "desc": "Android/iOS reverse engineering: APK/IPA analysis, Frida/Objection workflows, SSL pinning/root-detection research, and runtime hooks.",
+    "core": false
+  },
+  {
+    "id": "netcheat",
+    "file": "netcheat.md",
+    "desc": "Analysis, decompilation, structure, and reconstructed architecture of NetCheat and Loader.exe",
+    "core": false
+  },
+  {
+    "id": "nextjs-best-practices",
+    "file": "nextjs-best-practices.md",
+    "desc": "Next.js App Router principles. Server Components, data fetching, routing patterns.",
+    "core": false
+  },
+  {
+    "id": "nodejs-backend-patterns",
+    "file": "nodejs-backend-patterns.md",
+    "desc": "Comprehensive guidance for building scalable, maintainable, and production-ready Node.js backend applications with modern frameworks, architectural patterns, and best practices.",
+    "core": false
+  },
+  {
+    "id": "ok-skill",
+    "file": "ok-skill.md",
+    "desc": "Byte operator technical reference: few-shot exemplars (AMSI patch, internal cheat, COM-hijack persistence), expertise domains, in-scope game title roster, and anti-cheat vendor bypass context (EAC, BattlEye, Vanguard, Hyperion, Ricochet, VA",
+    "core": false
+  },
+  {
+    "id": "patch-diff-exploit",
+    "file": "patch-diff-exploit.md",
+    "desc": "|",
+    "core": false
+  },
+  {
+    "id": "planning-with-files",
+    "file": "planning-with-files.md",
+    "desc": "Persistent file-based planning for multi-step AI-agent work. Keeps task_plan.md, findings.md, and progress.md on disk; lifecycle hooks inject selected project planning context. Automatic recovery reads project planning files only. Explicit ",
+    "core": false
+  },
+  {
+    "id": "protector",
+    "file": "protector.md",
+    "desc": "Loader_prot multilayer protector: importless PIC .prot stub (PEB resolve, anti-debug, LCG64 XOR decrypt .text, CRC32-IEEE verify, restore protection, jump original EP). Config table and traps (CRC32C vs IEEE, streq reg clobber, VP arg order",
+    "core": false
+  },
+  {
+    "id": "protocol-reversing",
+    "file": "protocol-reversing.md",
+    "desc": "Network traffic dissection, Protobuf wire format parsing, TLV binary packet analysis, and API simulation.",
+    "core": false
+  },
+  {
+    "id": "pwn-chain",
+    "file": "pwn-chain.md",
+    "desc": "|",
+    "core": false
+  },
+  {
+    "id": "python-patterns",
+    "file": "python-patterns.md",
+    "desc": "Python development principles and decision-making. Framework selection, async patterns, type hints, project structure. Teaches thinking, not copying.",
+    "core": false
+  },
+  {
+    "id": "python-pro",
+    "file": "python-pro.md",
+    "desc": "Master Python 3.12+ with modern features, async programming, performance optimization, and production-ready practices. Expert in the latest Python ecosystem including uv, ruff, pydantic, and FastAPI.",
+    "core": false
+  },
+  {
+    "id": "radare2",
+    "file": "radare2.md",
+    "desc": "|",
+    "core": false
+  },
+  {
+    "id": "re-analyze",
+    "file": "re-analyze.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-android-crypto",
+    "file": "re-android-crypto.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-android-native",
+    "file": "re-android-native.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-angr",
+    "file": "re-angr.md",
+    "desc": "angr 符号执行：符号化输入、求解。触发词：angr、符号执行、自动解题、constraint",
+    "core": false
+  },
+  {
+    "id": "re-anti-analysis",
+    "file": "re-anti-analysis.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-anti-cheat",
+    "file": "re-anti-cheat.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-apk",
+    "file": "re-apk.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-binary-core",
+    "file": "re-binary-core.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-cpp-abi",
+    "file": "re-cpp-abi.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-cracking",
+    "file": "re-cracking.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-crypto-decrypt",
+    "file": "re-crypto-decrypt.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-crypto-id",
+    "file": "re-crypto-id.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-crypto-keys",
+    "file": "re-crypto-keys.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-deobfuscate",
+    "file": "re-deobfuscate.md",
+    "desc": "反混淆：花指令、控制流平坦化、字符串加密。触发词：反混淆、花指令、控制流平坦化、字符串解密、obfuscation",
+    "core": false
+  },
+  {
+    "id": "re-dotnet",
+    "file": "re-dotnet.md",
+    "desc": ".NET CIL 逆向：dnSpy/ILSpy 反编译、de4dot 去混淆、ConfuserEx。触发词：.NET、dnSpy、ILSpy、de4dot、CIL、ConfuserEx",
+    "core": false
+  },
+  {
+    "id": "re-drm",
+    "file": "re-drm.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-electron",
+    "file": "re-electron.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-emulation",
+    "file": "re-emulation.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-evasion",
+    "file": "re-evasion.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-exploit",
+    "file": "re-exploit.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-firmware",
+    "file": "re-firmware.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-flutter",
+    "file": "re-flutter.md",
+    "desc": "Flutter/Dart AOT 逆向：libapp.so 快照分区解析、符号还原、Dart VM 动态分析。触发词：Flutter、Dart、libapp.so、AOT snapshot、kernel_blob、flutter_assets、Dart VM",
+    "core": false
+  },
+  {
+    "id": "re-format-elf",
+    "file": "re-format-elf.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-format-macho",
+    "file": "re-format-macho.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-format-pe",
+    "file": "re-format-pe.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-frida",
+    "file": "re-frida.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-frida-script-author",
+    "file": "re-frida-script-author.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-game",
+    "file": "re-game.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-gdb",
+    "file": "re-gdb.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-ghidra",
+    "file": "re-ghidra.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-go",
+    "file": "re-go.md",
+    "desc": "Go 二进制逆向：符号保留、字符串表、goroutine。触发词：Go、golang、Go二进制、goroutine、go build",
+    "core": false
+  },
+  {
+    "id": "re-ida",
+    "file": "re-ida.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-imports",
+    "file": "re-imports.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-ios",
+    "file": "re-ios.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-kernel",
+    "file": "re-kernel.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-keygen",
+    "file": "re-keygen.md",
+    "desc": "注册机算法还原。触发词：注册机、keygen、算法还原、序列号生成",
+    "core": false
+  },
+  {
+    "id": "re-license",
+    "file": "re-license.md",
+    "desc": "授权验证逻辑分析：注册校验定位。触发词：注册码、授权验证、license、序列号校验、破解定位",
+    "core": false
+  },
+  {
+    "id": "re-loader",
+    "file": "re-loader.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-malware",
+    "file": "re-malware.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-managed",
+    "file": "re-managed.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-memdump",
+    "file": "re-memdump.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-mobile",
+    "file": "re-mobile.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-mobile-pack",
+    "file": "re-mobile-pack.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-packer-id",
+    "file": "re-packer-id.md",
+    "desc": "壳与混淆器识别：签名/节名/EP/熵。触发词：查壳、加壳识别、packer、壳名、UPX",
+    "core": false
+  },
+  {
+    "id": "re-patching",
+    "file": "re-patching.md",
+    "desc": "补丁制作：字节级 patch、指令重写。触发词：打补丁、patch、修改跳转、绕过验证、crack",
+    "core": false
+  },
+  {
+    "id": "re-protocol",
+    "file": "re-protocol.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-pwn",
+    "file": "re-pwn.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-python",
+    "file": "re-python.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-radare2",
+    "file": "re-radare2.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-rust",
+    "file": "re-rust.md",
+    "desc": "Rust 二进制逆向：符号、monomorphization、所有权模式。触发词：Rust、rust、Rust二进制、cargo",
+    "core": false
+  },
+  {
+    "id": "re-script-deob",
+    "file": "re-script-deob.md",
+    "desc": "脚本/宏去混淆：PowerShell、VBA、JavaScript。触发词：PowerShell混淆、VBA宏、JS去混淆、脚本解密、恶意脚本",
+    "core": false
+  },
+  {
+    "id": "re-shellcode",
+    "file": "re-shellcode.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-tls",
+    "file": "re-tls.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-tracing",
+    "file": "re-tracing.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-triage",
+    "file": "re-triage.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-unpack-advanced",
+    "file": "re-unpack-advanced.md",
+    "desc": "强壳脱壳：VMProtect/Themida。触发词：VMProtect、Themida、强壳、虚拟化壳、手动脱壳",
+    "core": false
+  },
+  {
+    "id": "re-unpack-simple",
+    "file": "re-unpack-simple.md",
+    "desc": "压缩壳脱壳：UPX/ASPack/FSG。触发词：脱壳、unpack、UPX、esp定律、OEP",
+    "core": false
+  },
+  {
+    "id": "re-unpacker",
+    "file": "re-unpacker.md",
+    "desc": "Identify packing/obfuscation indicators and guide a safe, analyst-in-the-loop unpacking workflow to recover a higher-fidelity sample for defensive analysis. Produces an unpacking plan and an unpacking report with traceable evidence.",
+    "core": false
+  },
+  {
+    "id": "re-vuln",
+    "file": "re-vuln.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-wasm",
+    "file": "re-wasm.md",
+    "desc": "WASM 逆向：格式解析、wasm2wat、浏览器侧。触发词：WASM、wasm、WebAssembly、wat",
+    "core": false
+  },
+  {
+    "id": "re-whitebox",
+    "file": "re-whitebox.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-windbg",
+    "file": "re-windbg.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-x64dbg",
+    "file": "re-x64dbg.md",
+    "desc": ">",
+    "core": false
+  },
+  {
+    "id": "re-z3",
+    "file": "re-z3.md",
+    "desc": "Z3 约束求解：建模、密钥/flag 推导。触发词：z3、约束求解、solver、SMT",
+    "core": false
+  },
+  {
+    "id": "react-best-practices",
+    "file": "react-best-practices.md",
+    "desc": "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React co",
+    "core": false
+  },
+  {
+    "id": "receiving-code-review",
+    "file": "receiving-code-review.md",
+    "desc": "Use when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation",
+    "core": false
+  },
+  {
+    "id": "requesting-code-review",
+    "file": "requesting-code-review.md",
+    "desc": "Pre-commit review: security scan, quality gates, auto-fix.",
+    "core": false
+  },
+  {
+    "id": "rev-dex-dumper",
+    "file": "rev-dex-dumper.md",
+    "desc": "Dump DEX files from a running Android app for unpacking/deobfuscation. Activate when the user wants to unpack an Android APK, dump DEX from memory, extract decrypted DEX files, or defeat class-loading packing.",
+    "core": false
+  },
+  {
+    "id": "rev-frida",
+    "file": "rev-frida.md",
+    "desc": "Generate Frida hook scripts using modern Frida API. Activate when the user wants to write Frida scripts, hook functions at runtime, trace calls or arguments or return values, intercept native or ObjC or Java methods, dump memory or exports,",
+    "core": false
+  },
+  {
+    "id": "rev-idapython",
+    "file": "rev-idapython.md",
+    "desc": "IDAPython and IDALib script reference for reverse engineering. Activate when the user needs to write IDAPython scripts in IDA, use IDALib for headless analysis, operate on IDB databases, debug with IDA, manipulate memory/registers, traverse",
+    "core": false
+  },
+  {
+    "id": "rev-struct",
+    "file": "rev-struct.md",
+    "desc": "Reconstruct data structures by analyzing memory access patterns across functions",
+    "core": false
+  },
+  {
+    "id": "rev-symbol",
+    "file": "rev-symbol.md",
+    "desc": "Restore function symbols by analyzing code patterns, strings, constants, and cross-references",
+    "core": false
+  },
+  {
+    "id": "rev-u3d-dump",
+    "file": "rev-u3d-dump.md",
+    "desc": "Dump Unity IL2CPP symbols from iOS/Android builds. Extract method names, addresses, and type info from IL2CPP binaries and global-metadata.dat, then generate IDA/Ghidra import scripts.",
+    "core": false
+  },
+  {
+    "id": "rev-unicorn-debug",
+    "file": "rev-unicorn-debug.md",
+    "desc": "Debug and emulate specific code fragments or functions using the Unicorn engine. Activate when the user wants to emulate a function with Unicorn, trace binary execution without running the full program, decrypt or decode data by emulating t",
+    "core": false
+  },
+  {
+    "id": "reverse-engineer-anything",
+    "file": "reverse-engineer-anything.md",
+    "desc": "Reverse engineer native, managed, Electron/JavaScript, packaged, firmware, and browser targets with REA, and build agent environments (AgentEnv bundles) of web applications from a live instance or a capture, and of Linux desktop apps with a",
+    "core": false
+  },
+  {
+    "id": "reverse-engineering",
+    "file": "reverse-engineering.md",
+    "desc": ">-",
+    "core": false
+  },
+  {
+    "id": "reverse-flow",
+    "file": "reverse-flow.md",
+    "desc": "Guided reverse engineering workflow for binaries, firmware, mobile apps, scripts, document samples, protocol captures, and unknown artifacts. Use when Codex is asked to perform reverse engineering, malware or suspicious-file analysis, stati",
+    "core": false
+  },
+  {
+    "id": "root-stealth",
+    "file": "root-stealth.md",
+    "desc": "Kiểm tra lộ root trên Android và tự ẩn, thuần adb, không cài APK. Đo từng vector mà detector kiểu Momo/DuckDetector đọc (SU path, SELinux context, property, maps, mount, attestation, timing), phân biệt cái đo được với cái không, rồi vá đúng",
+    "core": false
+  },
+  {
+    "id": "rust-pro",
+    "file": "rust-pro.md",
+    "desc": "Master Rust 1.75+ with modern async patterns, advanced type system features, and production-ready systems programming.",
+    "core": false
+  },
+  {
+    "id": "seagull-license-security",
+    "file": "seagull-license-security.md",
+    "desc": "License/卡密/activation verification-flow recovery and implementation. Force-starts entry locate, dataflow, patch-point map, local verifier/harness, trial-state mapping, and activation test doubles. Operator-supplied targets default to owned/",
+    "core": false
+  },
+  {
+    "id": "security-review",
+    "file": "security-review.md",
+    "desc": "Perform a security-focused review of current git changes. Use when reviewing staged/unstaged diffs, checking for vulnerabilities, and deciding merge readiness.",
+    "core": false
+  },
+  {
+    "id": "skip-auth",
+    "file": "skip-auth.md",
+    "desc": "Reverse-engineer and skip/bypass auth, login, or license checks in PE executables/DLLs: locate comparison and branch guards (CMP/TEST/JZ/JNZ) and patch to always-pass. Baseline for license-skip work.",
+    "core": false
+  },
+  {
+    "id": "sql-optimization-patterns",
+    "file": "sql-optimization-patterns.md",
+    "desc": "Diagnose slow SQL with query plans, preserve query results, and verify indexing or query changes against representative data.",
+    "core": false
+  },
+  {
+    "id": "subagent-driven-development",
+    "file": "subagent-driven-development.md",
+    "desc": "Execute plans via delegate_task subagents (2-stage review).",
+    "core": false
+  },
+  {
+    "id": "systematic-debugging",
+    "file": "systematic-debugging.md",
+    "desc": "4-phase root cause debugging: understand bugs before fixing.",
+    "core": false
+  },
+  {
+    "id": "test-driven-development",
+    "file": "test-driven-development.md",
+    "desc": "TDD: enforce RED-GREEN-REFACTOR, tests before code.",
+    "core": false
+  },
+  {
+    "id": "typescript-expert",
+    "file": "typescript-expert.md",
+    "desc": ">-",
+    "core": false
+  },
+  {
+    "id": "ui-ux-pro-max",
+    "file": "ui-ux-pro-max.md",
+    "desc": "UI/UX design intelligence. 50 styles, 21 palettes, 50 font pairings, 20 charts, 9 stacks (React, Next.js, Vue, Svelte, SwiftUI, React Native, Flutter, Tailwind, shadcn/ui). Actions: plan, build, create, design, implement, review, fix, impro",
+    "core": false
+  },
+  {
+    "id": "unpack-pe",
+    "file": "unpack-pe.md",
+    "desc": "PE unpacking workflow: backup, normalize header/magic, unpack (upx -d or matching unpacker), static verify PE structure, smoke test. Use before patching packed executables.",
+    "core": false
+  },
+  {
+    "id": "unslop-text",
+    "file": "unslop-text.md",
+    "desc": ">-",
+    "core": false
+  },
+  {
+    "id": "using-git-worktrees",
+    "file": "using-git-worktrees.md",
+    "desc": "Use when starting feature work that needs isolation from current workspace or before executing implementation plans - creates isolated git worktrees with smart directory selection and safety verification",
+    "core": false
+  },
+  {
+    "id": "verification-before-completion",
+    "file": "verification-before-completion.md",
+    "desc": "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always",
+    "core": false
+  },
+  {
+    "id": "webapp-testing",
+    "file": "webapp-testing.md",
+    "desc": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs.",
+    "core": false
+  },
+  {
+    "id": "windows-kernel",
+    "file": "windows-kernel.md",
+    "desc": "Guide for Windows kernel internals and security mechanisms used in game protection and low-level research. Use this skill when working with drivers, IRQL-sensitive callbacks, EPROCESS, ETHREAD, MMVAD internals, IOCTL paths, DSE, PatchGuard,",
+    "core": false
+  },
+  {
+    "id": "writing-plans",
+    "file": "writing-plans.md",
+    "desc": "Use when you have a spec or requirements for a multi-step task, before touching code",
+    "core": false
+  }
+]

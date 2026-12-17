@@ -1,0 +1,1085 @@
+name: CRAI Telegram Agent Sandbox
+
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: 'Telegram chat ID'
+        required: true
+        type: string
+      status_msg_id:
+        description: 'Telegram status message ID to live-edit'
+        required: true
+        type: string
+      file_id:
+        description: 'Telegram file_id (optional)'
+        required: false
+        default: ''
+        type: string
+      file_name:
+        description: 'Original filename (optional)'
+        required: false
+        default: ''
+        type: string
+      extra_files:
+        description: 'JSON array of additional {file_id, file_name} pairs (optional)'
+        required: false
+        default: ''
+        type: string
+      prompt:
+        description: 'User instruction'
+        required: true
+        type: string
+      model:
+        description: 'CRAI model id'
+        required: false
+        default: '1'
+        type: string
+      lang:
+        description: 'Response language (vi, en, zh, ru)'
+        required: false
+        default: 'vi'
+        type: string
+      relay_round:
+        description: 'Auto-relay continuation round (0 = initial)'
+        required: false
+        default: '0'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tg-agent-${{ inputs.chat_id }}
+  cancel-in-progress: true
+
+jobs:
+  agent-sandbox:
+    if: ${{ !endsWith(inputs.file_name, '.exe') && !endsWith(inputs.file_name, '.dll') && !endsWith(inputs.file_name, '.msi') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout runner
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tg-agent
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cache RE Toolbox
+        id: cache-re
+        uses: actions/cache@v4
+        with:
+          path: /tmp/re-tools
+          key: crai-re-tools-v8-emu-linux-x64
+          restore-keys: |
+            crai-re-tools-v7-
+            crai-re-tools-v6-
+
+      - name: Cache Android 14 System Image (for KernelSU emulator)
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-34/google_apis_playstore/x86_64
+          key: crai-android34-play-x86_64-v1
+
+      - name: Cache Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data
+        id: cache-pw
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pw-tools
+          key: crai-playwright-chromium-v9
+
+      - name: Install Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data (on cache miss)
+        if: steps.cache-pw.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p /tmp/pw-tools /tmp/pw-tools/ms-playwright
+          npm --prefix /tmp/pw-tools install --no-save playwright agent-browser repomix lighthouse webcrack >/dev/null
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-tools/ms-playwright /tmp/pw-tools/node_modules/.bin/playwright install chromium
+          /tmp/pw-tools/node_modules/.bin/playwright install-deps chromium || true
+          python3 -m venv /tmp/pw-tools/semgrep-venv
+          /tmp/pw-tools/semgrep-venv/bin/pip install --quiet --no-cache-dir semgrep
+          ln -sf /tmp/pw-tools/semgrep-venv/bin/semgrep /tmp/pw-tools/node_modules/.bin/semgrep
+          python3 -m venv /tmp/pw-tools/data-venv
+          /tmp/pw-tools/data-venv/bin/pip install --quiet --no-cache-dir --prefer-binary pandas openpyxl matplotlib duckdb pypdf reportlab markitdown ruff
+          ln -sf /tmp/pw-tools/data-venv/bin/python /tmp/pw-tools/node_modules/.bin/data-python
+          ln -sf /tmp/pw-tools/data-venv/bin/markitdown /tmp/pw-tools/node_modules/.bin/markitdown
+          ln -sf /tmp/pw-tools/data-venv/bin/ruff /tmp/pw-tools/node_modules/.bin/ruff
+          python3 -m venv /tmp/pw-tools/re-deep-venv
+          /tmp/pw-tools/re-deep-venv/bin/pip install --quiet --no-cache-dir --prefer-binary flare-floss flare-capa pyinstxtractor-ng || true
+          for b in floss capa pyinstxtractor-ng; do
+            [ -x "/tmp/pw-tools/re-deep-venv/bin/$b" ] && ln -sf "/tmp/pw-tools/re-deep-venv/bin/$b" "/tmp/pw-tools/node_modules/.bin/$b" || true
+          done
+          GL_URL=$(curl -sSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if 'linux_x64.tar.gz' in x['name']), ''))" || true)
+          if [ -n "$GL_URL" ]; then
+            curl -sSL "$GL_URL" | tar -xz -C /tmp/pw-tools/node_modules/.bin gitleaks || true
+          fi
+          chmod -R a+rX /tmp/pw-tools || true
+          curl -sSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/pw-tools/node_modules/.bin/cloudflared && chmod +x /tmp/pw-tools/node_modules/.bin/cloudflared || true
+
+      - name: Ensure Media, OCR, PDF & Binwalk tools (ffmpeg, tesseract, pdftotext, binwalk)
+        run: |
+          if ! command -v tesseract >/dev/null 2>&1 || ! command -v pdftotext >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v binwalk >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg tesseract-ocr poppler-utils binwalk >/dev/null || true
+          fi
+
+      - name: Expose Web & Security tools on PATH
+        run: echo "/tmp/pw-tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Install RE Toolbox (on cache miss)
+        if: steps.cache-re.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p /tmp/re-tools/bin /tmp/re-tools/jars /tmp/re-tools/scripts
+          # 1. jadx 1.5.1
+          if [ ! -x /tmp/re-tools/bin/jadx ]; then
+            curl -sSL https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+            unzip -qo /tmp/jadx.zip -d /tmp/re-tools/jadx
+            chmod +x /tmp/re-tools/jadx/bin/jadx
+            ln -sf /tmp/re-tools/jadx/bin/jadx /tmp/re-tools/bin/jadx
+            rm -f /tmp/jadx.zip
+          fi
+
+          # 2. apktool 2.10.0
+          if [ ! -x /tmp/re-tools/bin/apktool ]; then
+            curl -sSL https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar -o /tmp/re-tools/jars/apktool.jar
+            printf '#!/usr/bin/env bash\nexec java -Xmx2g -jar /tmp/re-tools/jars/apktool.jar "$@"\n' > /tmp/re-tools/bin/apktool
+            chmod +x /tmp/re-tools/bin/apktool
+          fi
+
+          # 3. uber-apk-signer 1.3.0
+          if [ ! -x /tmp/re-tools/bin/uber-apk-signer ]; then
+            curl -sSL https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar -o /tmp/re-tools/jars/uber-apk-signer.jar
+            printf '#!/usr/bin/env bash\nexec java -jar /tmp/re-tools/jars/uber-apk-signer.jar "$@"\n' > /tmp/re-tools/bin/uber-apk-signer
+            chmod +x /tmp/re-tools/bin/uber-apk-signer
+          fi
+
+          # 4. Ghidra Headless (auto-fetch latest official release from NationalSecurityAgency/ghidra)
+          if [ ! -x /tmp/re-tools/bin/ghidra-headless ]; then
+            GHIDRA_URL=$(curl -sSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); print([a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.zip') and 'PUBLIC' in a['name']][0])")
+            curl -sSL "$GHIDRA_URL" -o /tmp/ghidra.zip
+            rm -rf /tmp/re-tools/ghidra_root /tmp/re-tools/ghidra
+            unzip -qo /tmp/ghidra.zip -d /tmp/re-tools/ghidra_root
+            GHIDRA_DIR=$(find /tmp/re-tools/ghidra_root -maxdepth 1 -mindepth 1 -type d | head -n 1)
+            mv "$GHIDRA_DIR" /tmp/re-tools/ghidra
+            rmdir /tmp/re-tools/ghidra_root 2>/dev/null || true
+            chmod +x /tmp/re-tools/ghidra/support/analyzeHeadless
+            ln -sf /tmp/re-tools/ghidra/support/analyzeHeadless /tmp/re-tools/bin/ghidra-headless
+            rm -f /tmp/ghidra.zip
+          fi
+
+          # 5. smali & baksmali 2.5.2 (DEX <-> Smali assembler/disassembler)
+          if [ ! -x /tmp/re-tools/bin/smali ]; then
+            curl -sSL https://repo1.maven.org/maven2/org/smali/smali/2.5.2/smali-2.5.2.jar -o /tmp/re-tools/jars/smali.jar
+            printf '#!/usr/bin/env bash\nexec java -jar /tmp/re-tools/jars/smali.jar "$@"\n' > /tmp/re-tools/bin/smali
+            chmod +x /tmp/re-tools/bin/smali
+            curl -sSL https://repo1.maven.org/maven2/org/smali/baksmali/2.5.2/baksmali-2.5.2.jar -o /tmp/re-tools/jars/baksmali.jar
+            printf '#!/usr/bin/env bash\nexec java -jar /tmp/re-tools/jars/baksmali.jar "$@"\n' > /tmp/re-tools/bin/baksmali
+            chmod +x /tmp/re-tools/bin/baksmali
+          fi
+
+          # 6. .NET C# Decompiler (ilspycmd) & Unity Il2CppDumper
+          if [ ! -x /tmp/re-tools/bin/ilspycmd ]; then
+            dotnet tool install --tool-path /tmp/re-tools/dotnet-tools ilspycmd || true
+            [ -x /tmp/re-tools/dotnet-tools/ilspycmd ] && ln -sf /tmp/re-tools/dotnet-tools/ilspycmd /tmp/re-tools/bin/ilspycmd
+          fi
+          if [ ! -x /tmp/re-tools/bin/il2cppdumper ]; then
+            IL2_URL=$(curl -sSL https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); assets=[a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.zip') and 'net6' in a['name'].lower()]; print(assets[0] if assets else '')" 2>/dev/null || true)
+            if [ -n "$IL2_URL" ]; then
+              curl -sSL "$IL2_URL" -o /tmp/il2cpp.zip && unzip -qo /tmp/il2cpp.zip -d /tmp/re-tools/il2cppdumper && rm -f /tmp/il2cpp.zip
+              printf '#!/usr/bin/env bash\nexec dotnet /tmp/re-tools/il2cppdumper/Il2CppDumper.dll "$@"\n' > /tmp/re-tools/bin/il2cppdumper
+              chmod +x /tmp/re-tools/bin/il2cppdumper
+            fi
+          fi
+
+          # 7. Static UPX binary (cached once — eliminates per-run apt-get!)
+          UPX_URL=$(curl -sSL https://api.github.com/repos/upx/upx/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); a=[x['browser_download_url'] for x in d.get('assets',[]) if 'amd64_linux.tar.xz' in x['name']]; print(a[0] if a else '')" 2>/dev/null || true)
+          if [ -n "$UPX_URL" ]; then
+            curl -sSL "$UPX_URL" -o /tmp/upx.tar.xz && tar -xJf /tmp/upx.tar.xz -C /tmp && find /tmp -maxdepth 2 -name upx -type f -exec mv {} /tmp/re-tools/bin/upx \; && chmod +x /tmp/re-tools/bin/upx && rm -f /tmp/upx.tar.xz
+          fi
+
+          # 8. Python RE venv (core packages guaranteed; optional dynamic packages isolated so wheel issues never break setup)
+          if [ ! -x /tmp/re-tools/venv/bin/python3 ]; then
+            python3 -m venv /tmp/re-tools/venv
+          fi
+          /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary androguard pefile capstone pyelftools lief pycryptodome z3-solver unicorn gdown requests beautifulsoup4
+          /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary frida-tools frida-dexdump || true
+          /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary --only-binary=:all: mitmproxy || true
+          /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary --only-binary=:all: qiling || true
+
+          # 9. Pre-clone Blutter (Flutter AOT Dart RE) & Unidbg (Android JNI .so emulator)
+          if [ ! -d /tmp/re-tools/blutter ]; then
+            git clone --depth 1 https://github.com/worawit/blutter /tmp/re-tools/blutter || true
+          fi
+          if [ ! -d /tmp/re-tools/unidbg ]; then
+            git clone --depth 1 https://github.com/zhkl0228/unidbg /tmp/re-tools/unidbg || true
+          fi
+
+          # 10. CalebFenton/simplify (Dalvik/Smali VM deobfuscator & string decryptor)
+          SIMP_URL=$(curl -sSL https://api.github.com/repos/CalebFenton/simplify/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); a=[x['browser_download_url'] for x in d.get('assets',[]) if x['name'].endswith('.jar')]; print(a[0] if a else '')" 2>/dev/null || true)
+          if [ -n "$SIMP_URL" ]; then
+            curl -sSL "$SIMP_URL" -o /tmp/re-tools/jars/simplify.jar
+            printf '#!/usr/bin/env bash\nexec java -Xmx4g -jar /tmp/re-tools/jars/simplify.jar "$@"\n' > /tmp/re-tools/bin/simplify
+            chmod +x /tmp/re-tools/bin/simplify
+          fi
+
+      - name: Link Android SDK/NDK build-tools (fast 0.2s, no apt-get)
+        run: |
+          mkdir -p /tmp/re-tools/bin /tmp/re-tools/android
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ -d "$SDK" ]; then
+            BT=$(ls -1d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$BT" ]; then
+              for tool in d8 aapt2 apksigner zipalign; do
+                [ -x "$BT/$tool" ] && ln -sf "$BT/$tool" "/tmp/re-tools/bin/$tool"
+              done
+              [ -x "$BT/aapt2" ] && ln -sf "$BT/aapt2" /tmp/re-tools/bin/aapt
+            fi
+            AJ=$(ls -1 "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)
+            [ -f "$AJ" ] && ln -sf "$AJ" /tmp/re-tools/android/android.jar
+            NDK_BIN=$(ls -1d "$SDK"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$NDK_BIN" ]; then
+              CC64=$(ls -1 "$NDK_BIN"/aarch64-linux-android*-clang 2>/dev/null | grep -v '++' | sort -V | tail -n 1)
+              CXX64=$(ls -1 "$NDK_BIN"/aarch64-linux-android*-clang++ 2>/dev/null | sort -V | tail -n 1)
+              CC32=$(ls -1 "$NDK_BIN"/armv7a-linux-androideabi*-clang 2>/dev/null | grep -v '++' | sort -V | tail -n 1)
+              [ -x "$CC64" ] && ln -sf "$CC64" /tmp/re-tools/bin/ndk-clang64
+              [ -x "$CXX64" ] && ln -sf "$CXX64" /tmp/re-tools/bin/ndk-clang++64
+              [ -x "$CC32" ] && ln -sf "$CC32" /tmp/re-tools/bin/ndk-clang32
+              [ -x "$NDK_BIN/llvm-strip" ] && ln -sf "$NDK_BIN/llvm-strip" /tmp/re-tools/bin/ndk-strip
+            fi
+            [ -x "$SDK/platform-tools/adb" ] && ln -sf "$SDK/platform-tools/adb" /tmp/re-tools/bin/adb
+            [ -x "$SDK/emulator/emulator" ] && ln -sf "$SDK/emulator/emulator" /tmp/re-tools/bin/emulator
+            CMDLINE=$(ls -1d "$SDK"/cmdline-tools/*/bin 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$CMDLINE" ]; then
+              [ -x "$CMDLINE/sdkmanager" ] && ln -sf "$CMDLINE/sdkmanager" /tmp/re-tools/bin/sdkmanager
+              [ -x "$CMDLINE/avdmanager" ] && ln -sf "$CMDLINE/avdmanager" /tmp/re-tools/bin/avdmanager
+            fi
+          fi
+          if [ ! -f /tmp/re-tools/bin/avd-ksu.py ]; then
+            curl -sSL "https://github.com/imkamaran/avd-kernelsu-x86_64-MultiSU/releases/latest/download/avd-ksu.py" -o /tmp/re-tools/bin/avd-ksu.py || true
+            chmod +x /tmp/re-tools/bin/avd-ksu.py 2>/dev/null || true
+          fi
+          mkdir -p /tmp/re-tools/avd-ksu-cache
+          chmod -R a+rwX /tmp/re-tools/avd-ksu-cache 2>/dev/null || true
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          if [ ! -f /tmp/re-tools/android/android.jar ]; then
+            curl -sSL https://raw.githubusercontent.com/Sable/android-platforms/master/android-34/android.jar -o /tmp/re-tools/android/android.jar || true
+          fi
+          if [ ! -d /tmp/re-tools/blutter ]; then
+            git clone --depth 1 https://github.com/worawit/blutter /tmp/re-tools/blutter || true
+          fi
+          if [ ! -d /tmp/re-tools/unidbg ]; then
+            git clone --depth 1 https://github.com/zhkl0228/unidbg /tmp/re-tools/unidbg || true
+          fi
+          if [ ! -x /tmp/re-tools/bin/simplify ]; then
+            SIMP_URL=$(curl -sSL https://api.github.com/repos/CalebFenton/simplify/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); a=[x['browser_download_url'] for x in d.get('assets',[]) if x['name'].endswith('.jar')]; print(a[0] if a else '')" 2>/dev/null || true)
+            if [ -n "$SIMP_URL" ]; then
+              curl -sSL "$SIMP_URL" -o /tmp/re-tools/jars/simplify.jar
+              printf '#!/usr/bin/env bash\nexec java -Xmx4g -jar /tmp/re-tools/jars/simplify.jar "$@"\n' > /tmp/re-tools/bin/simplify
+              chmod +x /tmp/re-tools/bin/simplify
+            fi
+          fi
+          if ! /tmp/re-tools/venv/bin/python3 -c "import frida" 2>/dev/null; then
+            /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary frida-tools frida-dexdump || true
+          fi
+          if [ ! -x /tmp/re-tools/venv/bin/mitmdump ]; then
+            /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --prefer-binary --only-binary=:all: mitmproxy || true
+          fi
+
+          # On-demand Headless Android Emulator + frida-server + frida-dexdump helper (0s cost when unused)
+          if [ ! -f /tmp/re-tools/bin/avd-ksu.py ]; then
+            curl -sSL "https://github.com/imkamaran/avd-kernelsu-x86_64-MultiSU/releases/latest/download/avd-ksu.py" -o /tmp/re-tools/bin/avd-ksu.py || true
+            chmod +x /tmp/re-tools/bin/avd-ksu.py 2>/dev/null || true
+          fi
+          mkdir -p /tmp/re-tools/avd-ksu-cache
+          chmod -R a+rwX /tmp/re-tools/avd-ksu-cache 2>/dev/null || true
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ -d "$SDK_DIR" ]; then
+            sudo mkdir -p "$SDK_DIR/system-images" "$SDK_DIR/licenses" "$SDK_DIR/.temp" "$SDK_DIR/.downloadIntermediates" 2>/dev/null || true
+            sudo chmod a+rwx "$SDK_DIR" 2>/dev/null || true
+            sudo chmod -R a+rwX "$SDK_DIR/system-images" "$SDK_DIR/licenses" "$SDK_DIR/.temp" "$SDK_DIR/.downloadIntermediates" 2>/dev/null || true
+          fi
+          cat <<'EMUEOF' > /tmp/re-tools/bin/crai-emu
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export HOME="${HOME:-/tmp/crai-sandbox-work}"
+          [ ! -w "$HOME" ] && export HOME="/tmp/crai-sandbox-work"
+          export ANDROID_USER_HOME="$HOME/.android"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$SDK"
+          export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-/tmp/crai-sandbox-work/.avd}"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          IMG="system-images;android-30;google_apis;x86_64"
+          AVD="crai_avd"
+
+          cmd="${1:-help}"
+          case "$cmd" in
+            start)
+              if adb devices 2>/dev/null | grep -q 'emulator-.*device'; then
+                echo "[crai-emu] emulator already running"
+                exit 0
+              fi
+              if [ ! -d "$SDK/system-images/android-30/google_apis/x86_64" ]; then
+                echo "[crai-emu] downloading Android 30 x86_64 system image..."
+                yes | sdkmanager --sdk_root="$SDK" "$IMG" >/dev/null
+              fi
+              if ! avdmanager list avd 2>/dev/null | grep -q "Name: $AVD"; then
+                echo "no" | avdmanager create avd -n "$AVD" -k "$IMG" --force >/dev/null
+              fi
+              ACCEL="-no-accel"
+              [ -w /dev/kvm ] && ACCEL="-accel on"
+              echo "[crai-emu] booting headless emulator ($ACCEL)..."
+              nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+              adb wait-for-device
+              for i in $(seq 1 90); do
+                [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+                sleep 2
+              done
+              adb root >/dev/null 2>&1 || true
+              sleep 2
+              FVER=$(frida --version 2>/dev/null || echo "16.5.9")
+              if [ ! -f /tmp/crai-sandbox-work/.frida-server ]; then
+                echo "[crai-emu] fetching frida-server $FVER (x86_64)..."
+                curl -sSL "https://github.com/frida/frida/releases/download/${FVER}/frida-server-${FVER}-android-x86_64.xz" -o /tmp/crai-sandbox-work/.fs.xz
+                unxz -f /tmp/crai-sandbox-work/.fs.xz
+                mv /tmp/crai-sandbox-work/.fs /tmp/crai-sandbox-work/.frida-server
+              fi
+              adb push /tmp/crai-sandbox-work/.frida-server /data/local/tmp/frida-server >/dev/null
+              adb shell "chmod 755 /data/local/tmp/frida-server && pkill frida-server 2>/dev/null || true"
+              adb shell "nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &"
+              sleep 2
+              echo "[crai-emu] ready! frida-ps -U:"
+              frida-ps -U | head -n 10 || true
+              ;;
+            start-ksu)
+              VARIANT="${2:-kernelsu-next}"
+              export AVD_KSU_CACHE="/tmp/re-tools/avd-ksu-cache"
+              KSU_IMG="system-images;android-34;google_apis_playstore;x86_64"
+              KSU_AVD="crai_ksu_avd"
+              KSU_RAMDISK="$ANDROID_AVD_HOME/ksu-ramdisk.img"
+              if adb devices 2>/dev/null | grep -q 'emulator-.*device'; then
+                if adb shell "su -c id" 2>/dev/null | grep -q "uid=0"; then
+                  echo "[crai-emu] KernelSU emulator already running with root!"
+                  exit 0
+                fi
+                adb emu kill 2>/dev/null || pkill -f 'qemu-system' 2>/dev/null || true
+                sleep 2
+              fi
+              if [ ! -d "$SDK/system-images/android-34/google_apis_playstore/x86_64" ]; then
+                echo "[crai-emu] downloading Android 14 (API 34) x86_64 Play image for KernelSU..."
+                yes | sdkmanager --sdk_root="$SDK" "$KSU_IMG" >/dev/null
+              fi
+              if ! avdmanager list avd 2>/dev/null | grep -q "Name: $KSU_AVD"; then
+                echo "no" | avdmanager create avd -n "$KSU_AVD" -k "$KSU_IMG" --force >/dev/null
+              fi
+              echo "[crai-emu] patching ramdisk with $VARIANT via avd-ksu.py..."
+              python3 /tmp/re-tools/bin/avd-ksu.py patch --avd "$KSU_AVD" --variant "$VARIANT" --allow-shell --out "$KSU_RAMDISK"
+              ACCEL="-no-accel"
+              [ -w /dev/kvm ] && ACCEL="-accel on"
+              echo "[crai-emu] booting KernelSU-rooted Android 14 emulator ($ACCEL)..."
+              nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim -no-snapshot-load -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+              adb wait-for-device
+              for i in $(seq 1 120); do
+                [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+                sleep 2
+              done
+              sleep 3
+              echo "[crai-emu] verifying KernelSU root:"
+              adb shell "su -c id" || true
+              FVER=$(frida --version 2>/dev/null || echo "16.5.9")
+              if [ ! -f /tmp/crai-sandbox-work/.frida-server ]; then
+                curl -sSL "https://github.com/frida/frida/releases/download/${FVER}/frida-server-${FVER}-android-x86_64.xz" -o /tmp/crai-sandbox-work/.fs.xz
+                unxz -f /tmp/crai-sandbox-work/.fs.xz
+                mv /tmp/crai-sandbox-work/.fs /tmp/crai-sandbox-work/.frida-server
+              fi
+              adb push /tmp/crai-sandbox-work/.frida-server /data/local/tmp/frida-server >/dev/null
+              adb shell "su -c 'chmod 755 /data/local/tmp/frida-server && pkill frida-server 2>/dev/null || true'" || true
+              adb shell "su -c 'nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &'" || true
+              sleep 2
+              echo "[crai-emu] KernelSU ($VARIANT) ready!"
+              ;;
+            ksu-install)
+              MOD="${2:?Usage: crai-emu ksu-install <module.zip>}"
+              adb push "$MOD" /data/local/tmp/ksu_mod.zip >/dev/null
+              adb shell "su -c '/data/adb/ksud module install /data/local/tmp/ksu_mod.zip || ksud module install /data/local/tmp/ksu_mod.zip'"
+              echo "[crai-emu] module installed (reboot emulator if required by module)"
+              ;;
+            setup-lsposed)
+              if ! adb shell "su -c id" 2>/dev/null | grep -q "uid=0"; then
+                "$0" start-ksu
+              fi
+              CACHE="/tmp/re-tools/avd-ksu-cache"
+              mkdir -p "$CACHE"
+              if [ ! -s "$CACHE/zygisk.zip" ]; then
+                ZURL=$(curl -sSL -H "User-Agent: crai" "https://api.github.com/repos/Dr-TSNG/ZygiskNext/releases/latest" | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('release.zip')),''))" || true)
+                [ -z "$ZURL" ] && ZURL=$(curl -sSL -H "User-Agent: crai" "https://api.github.com/repos/PerformanC/ReZygisk/releases/latest" | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('release.zip')),''))" || true)
+                echo "[crai-emu] fetching Zygisk ($ZURL)..."
+                curl -sSL "$ZURL" -o "$CACHE/zygisk.zip"
+              fi
+              if [ ! -s "$CACHE/lsposed.zip" ]; then
+                LURL=$(curl -sSL -H "User-Agent: crai" "https://api.github.com/repos/JingMatrix/LSPosed/releases/latest" | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if x['name'].endswith('Release.zip') or x['name'].endswith('release.zip')),''))" || true)
+                echo "[crai-emu] fetching LSPosed ($LURL)..."
+                curl -sSL "$LURL" -o "$CACHE/lsposed.zip"
+              fi
+              "$0" ksu-install "$CACHE/zygisk.zip"
+              "$0" ksu-install "$CACHE/lsposed.zip"
+              echo "[crai-emu] cold-restarting QEMU emulator to activate Zygisk + Vector/LSPosed..."
+              adb emu kill 2>/dev/null || pkill -f 'qemu-system' 2>/dev/null || true
+              for i in $(seq 1 15); do
+                pgrep -f 'qemu-system' >/dev/null 2>&1 || break
+                sleep 1
+              done
+              KSU_AVD="crai_ksu_avd"
+              KSU_RAMDISK="$ANDROID_AVD_HOME/ksu-ramdisk.img"
+              ACCEL="-no-accel"
+              [ -w /dev/kvm ] && ACCEL="-accel on"
+              nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim -no-snapshot-load -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+              adb wait-for-device
+              for i in $(seq 1 120); do
+                [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+                sleep 2
+              done
+              sleep 4
+              adb shell "su -c 'nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &'" || true
+              echo "[crai-emu] Vector/LSPosed status:"
+              adb shell "su -c '/data/adb/modules/zygisk_vector/cli status 2>&1 || ls -la /data/adb/modules /data/adb/lspd/log 2>&1'" || true
+              ;;
+            lsposed-enable)
+              MOD_PKG="${2:?Usage: crai-emu lsposed-enable <module_pkg> <target_pkg>}"
+              TGT_PKG="${3:?Usage: crai-emu lsposed-enable <module_pkg> <target_pkg>}"
+              adb shell "su -c '
+                CLI=/data/adb/modules/zygisk_vector/cli
+                [ ! -x \"\$CLI\" ] && CLI=\$(find /data/adb/modules -maxdepth 3 -name cli -type f 2>/dev/null | head -n1)
+                if [ -n \"\$CLI\" ] && [ -x \"\$CLI\" ]; then
+                  \"\$CLI\" modules enable \"$MOD_PKG\"
+                  \"\$CLI\" scope add \"$MOD_PKG\" \"${TGT_PKG}/0\"
+                  \"\$CLI\" scope ls \"$MOD_PKG\"
+                else
+                  echo "ERROR: Vector/LSPosed CLI not found and /data/adb/lspd unsupported for automatic enable!" >&2
+                  exit 1
+                fi
+                am force-stop \"$TGT_PKG\" || true
+              '"
+              echo "[crai-emu] enabled LSPosed module $MOD_PKG -> scope ${TGT_PKG}/0 (force-stopped target)"
+              ;;
+            lsposed-log)
+              adb shell "su -c 'if [ -x /data/adb/modules/zygisk_vector/cli ]; then /data/adb/modules/zygisk_vector/cli log cat 2>&1 | tail -n 80; else tail -n 80 /data/adb/lspd/log/*.log 2>&1 || true; fi'" || true
+              ;;
+            mitm)
+              SUB="${2:-start}"
+              PORT="${3:-8888}"
+              case "$SUB" in
+                start)
+                  if ! command -v mitmdump >/dev/null 2>&1; then
+                    /tmp/re-tools/venv/bin/pip install -q --no-cache-dir --only-binary=:all: mitmproxy >/dev/null 2>&1 || true
+                  fi
+                  if ! command -v mitmdump >/dev/null 2>&1; then
+                    echo "[crai-emu] mitmdump not available" >&2; exit 1
+                  fi
+                  cat <<'MITMPY' | sed 's/^        //' > /tmp/crai-sandbox-work/.mitm_addon.py
+                  import json, time
+                  OUT = "/tmp/crai-sandbox-work/traffic.jsonl"
+                  def response(flow):
+                      try:
+                          req = flow.request
+                          res = flow.response
+                          entry = {
+                              "ts": round(time.time(), 2),
+                              "method": req.method,
+                              "url": req.pretty_url,
+                              "req_headers": {k: v for k, v in req.headers.items() if k.lower() in ("authorization", "x-api-key", "cookie", "content-type", "user-agent")},
+                              "req_body": (req.get_text(strict=False) or "")[:1500],
+                              "status": res.status_code if res else 0,
+                              "res_type": res.headers.get("content-type", "") if res else "",
+                              "res_body": (res.get_text(strict=False) or "")[:2000] if res else "",
+                          }
+                          with open(OUT, "a", encoding="utf-8") as f:
+                              f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                      except Exception:
+                          pass
+                  MITMPY
+                  pkill -f "mitmdump.*-p $PORT" 2>/dev/null || true
+                  : > /tmp/crai-sandbox-work/traffic.jsonl
+                  nohup mitmdump -q -p "$PORT" --set block_global=false -s /tmp/crai-sandbox-work/.mitm_addon.py >/tmp/crai-sandbox-work/.mitm.log 2>&1 &
+                  for i in $(seq 1 15); do
+                    [ -f "$HOME/.mitmproxy/mitmproxy-ca-cert.pem" ] && break
+                    sleep 1
+                  done
+                  CERT="$HOME/.mitmproxy/mitmproxy-ca-cert.pem"
+                  if [ -f "$CERT" ]; then
+                    HASH=$(openssl x509 -inform PEM -subject_hash_old -in "$CERT" | head -n1)
+                    adb push "$CERT" "/data/local/tmp/${HASH}.0" >/dev/null 2>&1 || true
+                    adb shell "su -c '
+                      if [ -d /apex/com.android.conscrypt/cacerts ]; then
+                        mkdir -p /data/local/tmp/cacerts_tmp
+                        cp /apex/com.android.conscrypt/cacerts/* /data/local/tmp/cacerts_tmp/ 2>/dev/null || true
+                        cp /data/local/tmp/${HASH}.0 /data/local/tmp/cacerts_tmp/${HASH}.0
+                        chmod 644 /data/local/tmp/cacerts_tmp/${HASH}.0
+                        mount -t tmpfs tmpfs /system/etc/security/cacerts 2>/dev/null || true
+                        cp /data/local/tmp/cacerts_tmp/* /system/etc/security/cacerts/ 2>/dev/null || true
+                        mount --bind /data/local/tmp/cacerts_tmp /apex/com.android.conscrypt/cacerts 2>/dev/null || true
+                      else
+                        mount -t tmpfs tmpfs /system/etc/security/cacerts 2>/dev/null || true
+                        cp /data/local/tmp/${HASH}.0 /system/etc/security/cacerts/${HASH}.0
+                        chmod 644 /system/etc/security/cacerts/${HASH}.0
+                      fi
+                    ' || true" >/dev/null 2>&1 || true
+                    echo "[crai-emu] installed mitmproxy CA (${HASH}.0) into Android system trust store"
+                  fi
+                  adb shell settings put global http_proxy "10.0.2.2:${PORT}" || true
+                  echo "[crai-emu] MITM active on 10.0.2.2:${PORT} -> /tmp/crai-sandbox-work/traffic.jsonl"
+                  ;;
+                dump)
+                  N="${3:-30}"
+                  tail -n "$N" /tmp/crai-sandbox-work/traffic.jsonl 2>/dev/null || echo "(no traffic captured yet)"
+                  ;;
+                stop)
+                  adb shell settings put global http_proxy :0 2>/dev/null || true
+                  pkill -f "mitmdump" 2>/dev/null || true
+                  echo "[crai-emu] MITM stopped"
+                  ;;
+              esac
+              ;;
+            ebpf-tls)
+              SUB="${2:-start}"
+              case "$SUB" in
+                start)
+                  if ! adb shell "su -c id" 2>/dev/null | grep -q "uid=0"; then
+                    "$0" start-ksu
+                  fi
+                  CACHE="/tmp/re-tools/avd-ksu-cache"
+                  mkdir -p "$CACHE"
+                  if [ ! -x "$CACHE/ecapture" ]; then
+                    EURL=$(curl -sSL -H "User-Agent: crai" "https://api.github.com/repos/gojue/ecapture/releases/latest" | python3 -c "import sys,json; a=json.load(sys.stdin).get('assets',[]); print(next((x['browser_download_url'] for x in a if 'android-amd64' in x['name'] and x['name'].endswith('.tar.gz')),''))" || true)
+                    echo "[crai-emu] fetching ecapture android-amd64 ($EURL)..."
+                    curl -sSL "$EURL" -o "$CACHE/ecapture.tar.gz"
+                    mkdir -p "$CACHE/ecap_tmp"
+                    tar -xzf "$CACHE/ecapture.tar.gz" -C "$CACHE/ecap_tmp"
+                    EBIN=$(find "$CACHE/ecap_tmp" -type f -name ecapture | head -n1)
+                    [ -n "$EBIN" ] && mv "$EBIN" "$CACHE/ecapture" && chmod +x "$CACHE/ecapture"
+                    rm -rf "$CACHE/ecap_tmp" "$CACHE/ecapture.tar.gz"
+                  fi
+                  adb push "$CACHE/ecapture" /data/local/tmp/ecapture >/dev/null
+                  adb shell "su -c 'chmod 755 /data/local/tmp/ecapture && pkill ecapture 2>/dev/null || true'"
+                  adb shell "su -c '
+                    rm -f /data/local/tmp/ebpf_tls.log /data/local/tmp/ebpf_tls.err
+                    LIBSSL=\"\"
+                    for p in /apex/com.android.conscrypt/lib64/libssl.so /system/lib64/libssl.so; do
+                      [ -f \"\$p\" ] && LIBSSL=\"\$p\" && break
+                    done
+                    EXTRA=\"\"
+                    [ -n \"\$LIBSSL\" ] && EXTRA=\"--libssl=\$LIBSSL\"
+                    nohup /data/local/tmp/ecapture tls -m text \$EXTRA >/data/local/tmp/ebpf_tls.log 2>/data/local/tmp/ebpf_tls.err &
+                  '"
+                  sleep 2
+                  echo "[crai-emu] kernel eBPF TLS capture active (zero CA cert, zero SSL-pinning bypass, zero Frida footprint)"
+                  adb shell "su -c 'pidof ecapture && head -n 10 /data/local/tmp/ebpf_tls.err /data/local/tmp/ebpf_tls.log 2>/dev/null || true'"
+                  ;;
+                dump)
+                  N="${3:-80}"
+                  adb shell "su -c 'tail -n $N /data/local/tmp/ebpf_tls.log /data/local/tmp/ebpf_tls.err 2>/dev/null'" || true
+                  ;;
+                stop)
+                  adb shell "su -c 'pkill ecapture 2>/dev/null || true'"
+                  echo "[crai-emu] eBPF TLS capture stopped"
+                  ;;
+              esac
+              ;;
+            dump)
+              APK="${2:?Usage: crai-emu dump <apk_path> [out_dir]}"
+              OUT="${3:-dumped_dex}"
+              mkdir -p "$OUT"
+              PKG=$(aapt2 dump badging "$APK" 2>/dev/null | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)
+              echo "[crai-emu] installing $APK ($PKG)..."
+              adb install -r -g "$APK" || true
+              [ -n "$PKG" ] && adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+              sleep 4
+              echo "[crai-emu] running frida-dexdump into $OUT..."
+              if [ -n "$PKG" ]; then
+                frida-dexdump -U -f "$PKG" -o "$OUT" || frida-dexdump -U -o "$OUT" || true
+              else
+                frida-dexdump -U -o "$OUT" || true
+              fi
+              ls -lh "$OUT" | head -n 30
+              ;;
+            test)
+              TARGET="${2:?Usage: crai-emu test <apk_or_dir> [screenshot.png]}"
+              SHOT="${3:-emu_test.png}"
+              if ! adb devices 2>/dev/null | grep -q 'emulator-.*device'; then
+                "$0" start
+              fi
+              adb logcat -c || true
+              PKG=""
+              if [ -d "$TARGET" ]; then
+                APKS=("$TARGET"/*.apk)
+                PKG=$(aapt2 dump badging "${APKS[0]}" 2>/dev/null | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)
+                echo "[crai-emu] install-multiple (${#APKS[@]} apks, pkg=$PKG)..."
+                if adb install-multiple -r -g "${APKS[@]}"; then echo "INSTALL=OK"; else echo "INSTALL=FAIL"; exit 1; fi
+              else
+                PKG=$(aapt2 dump badging "$TARGET" 2>/dev/null | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)
+                echo "[crai-emu] install ($TARGET, pkg=$PKG)..."
+                if adb install -r -g "$TARGET"; then echo "INSTALL=OK"; else echo "INSTALL=FAIL"; exit 1; fi
+              fi
+              if [ -n "$PKG" ]; then
+                adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+                sleep 2
+                adb exec-out screencap -p > "emu_step1_launch.png" 2>/dev/null || true
+                [ -s "emu_step1_launch.png" ] && echo "SCREENSHOT_STEP1=emu_step1_launch.png ($(wc -c < emu_step1_launch.png) bytes)"
+                sleep 4
+                PID=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)
+                if [ -n "$PID" ]; then
+                  echo "ALIVE=YES (pid=$PID)"
+                else
+                  echo "ALIVE=CRASHED_OR_EXITED"
+                fi
+              fi
+              adb exec-out screencap -p > "$SHOT" 2>/dev/null || true
+              [ -s "$SHOT" ] && echo "SCREENSHOT=$SHOT ($(wc -c < "$SHOT") bytes)"
+              echo "=== LOGCAT ERRORS ==="
+              adb logcat -d -t 200 | grep -E "FATAL EXCEPTION|AndroidRuntime|SIGSEGV|SIGABRT|UnsatisfiedLinkError|pairip|VerificationError|SecurityException" | tail -n 40 || true
+              ;;
+            snap)
+              OUT="${2:-emu_snap.png}"
+              adb exec-out screencap -p > "$OUT" 2>/dev/null || true
+              [ -s "$OUT" ] && echo "SCREENSHOT=$OUT ($(wc -c < "$OUT") bytes)" || echo "SCREENSHOT=FAIL"
+              ;;
+            tap)
+              X="${2:?Usage: crai-emu tap <x> <y>}"
+              Y="${3:?Usage: crai-emu tap <x> <y>}"
+              adb shell input tap "$X" "$Y"
+              sleep 2
+              echo "TAPPED=$X,$Y"
+              ;;
+            stop)
+              adb emu kill 2>/dev/null || pkill -f 'qemu-system' 2>/dev/null || true
+              echo "[crai-emu] stopped"
+              ;;
+            *)
+              echo "Usage: crai-emu {start|start-ksu [kernelsu-next|kernelsu|finasu]|ksu-install <module.zip>|setup-lsposed|lsposed-enable <mod_pkg> <target_pkg>|lsposed-log|ebpf-tls [start|dump|stop]|mitm [start|dump|stop]|test <apk_or_dir> [screenshot.png]|snap [out.png]|tap <x> <y>|dump <apk> [out_dir]|stop}"
+              ;;
+          esac
+          EMUEOF
+          chmod +x /tmp/re-tools/bin/crai-emu
+
+          # Universal smart fetcher: GitHub/GitLab repo, Google Drive, MediaFire, Gofile, Pixeldrain, or direct HTTP
+          cat <<'EOF' > /tmp/re-tools/bin/crai-fetch
+          #!/usr/bin/env python3
+          import os, re, sys, json, socket, ipaddress, subprocess, urllib.request, urllib.parse
+
+          if len(sys.argv) < 2:
+              print("Usage: crai-fetch <url> [dest_dir]", file=sys.stderr)
+              sys.exit(2)
+
+          url = sys.argv[1].strip()
+          dest = sys.argv[2] if len(sys.argv) > 2 else os.getcwd()
+          os.makedirs(dest, exist_ok=True)
+          UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
+
+          def validate_url(u):
+              p = urllib.parse.urlparse(u)
+              if p.scheme not in ("http", "https") or not p.hostname or u.startswith("-"):
+                  print("Error: only valid http/https URLs are allowed", file=sys.stderr)
+                  sys.exit(2)
+              try:
+                  for info in socket.getaddrinfo(p.hostname, None):
+                      ip = ipaddress.ip_address(info[4][0])
+                      if not ip.is_global:
+                          print("Error: non-public IP blocked", file=sys.stderr)
+                          sys.exit(2)
+              except Exception as ex:
+                  print(f"Error: DNS check failed: {ex}", file=sys.stderr)
+                  sys.exit(2)
+              return p
+
+          parsed = validate_url(url)
+
+          class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  abs_url = urllib.parse.urljoin(req.full_url, newurl)
+                  validate_url(abs_url)
+                  return super().redirect_request(req, fp, code, msg, headers, abs_url)
+
+          safe_opener = urllib.request.build_opener(SafeRedirectHandler())
+
+          def resolve_safe_url(u, max_hops=5):
+              cur = u
+              for _ in range(max_hops):
+                  validate_url(cur)
+                  req = urllib.request.Request(cur, method="HEAD", headers={"User-Agent": UA})
+                  try:
+                      with safe_opener.open(req, timeout=15) as resp:
+                          final_u = resp.geturl()
+                          validate_url(final_u)
+                          return final_u
+                  except urllib.error.HTTPError as he:
+                      if he.code in (301, 302, 303, 307, 308) and he.headers.get("Location"):
+                          cur = urllib.parse.urljoin(cur, he.headers["Location"])
+                          continue
+                      if he.code in (403, 405):
+                          try:
+                              greq = urllib.request.Request(cur, method="GET", headers={"User-Agent": UA, "Range": "bytes=0-0"})
+                              with safe_opener.open(greq, timeout=15) as gresp:
+                                  final_u = gresp.geturl()
+                                  validate_url(final_u)
+                                  return final_u
+                          except Exception:
+                              pass
+                      return cur
+                  except Exception:
+                      return cur
+              return cur
+
+          def run(cmd):
+              r = subprocess.run(cmd, cwd=dest)
+              sys.exit(r.returncode)
+
+          # 1. GitHub / GitLab repo (not /releases/download/ or raw file)
+          m_git = re.match(r"^https?://(?:github|gitlab)\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$", url, re.I)
+          if m_git:
+              repo_dir = os.path.join(dest, os.path.basename(m_git.group(2)))
+              run(["git", "clone", "--depth", "1", "--", url, repo_dir])
+
+          # 2. Google Drive
+          if parsed.hostname in ("drive.google.com", "docs.google.com"):
+              run(["gdown", "--fuzzy", "--", url])
+
+          # 3. Pixeldrain (/u/<id> -> /api/file/<id>)
+          m_px = re.search(r"pixeldrain\.com/u/([A-Za-z0-9_-]+)", url)
+          if m_px:
+              run(["curl", "-fSL", "-A", UA, "-o", f"pixeldrain_{m_px.group(1)}.bin", "--", f"https://pixeldrain.com/api/file/{m_px.group(1)}"])
+
+          # 4. MediaFire
+          if parsed.hostname and (parsed.hostname == "mediafire.com" or parsed.hostname.endswith(".mediafire.com")):
+              req = urllib.request.Request(url, headers={"User-Agent": UA})
+              html = safe_opener.open(req, timeout=25).read().decode("utf-8", "ignore")
+              m_dl = re.search(r'href="(https://download[0-9]*\.mediafire\.com/[^"]+)"', html)
+              if not m_dl:
+                  print("MediaFire direct link not found", file=sys.stderr)
+                  sys.exit(1)
+              mf_url = resolve_safe_url(m_dl.group(1))
+              dl_name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(mf_url).path) or "mediafire.bin")[:120]
+              run(["curl", "-fSL", "--max-redirs", "0", "-A", UA, "-o", dl_name, "--", mf_url])
+
+          # 5. Gofile (/d/<id>)
+          m_gf = re.search(r"gofile\.io/d/([A-Za-z0-9_-]+)", url)
+          if m_gf:
+              cid = m_gf.group(1)
+              acc = json.loads(urllib.request.urlopen(urllib.request.Request("https://api.gofile.io/accounts", data=b"", headers={"User-Agent": UA}), timeout=20).read().decode())
+              tok = acc.get("data", {}).get("token", "")
+              req = urllib.request.Request(f"https://api.gofile.io/contents/{cid}?wt=4fd6sg89d7s6", headers={"Authorization": f"Bearer {tok}", "User-Agent": UA})
+              data = json.loads(urllib.request.urlopen(req, timeout=20).read().decode())
+              children = (data.get("data") or {}).get("children") or {}
+              ok = False
+              for _, item in children.items():
+                  link = item.get("link")
+                  if link and str(link).startswith(("http://", "https://")):
+                      gf_url = resolve_safe_url(str(link))
+                      gn = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(str(item.get("name") or "gofile.bin")))[:120]
+                      subprocess.run(["curl", "-fSL", "--max-redirs", "0", "-A", UA, "-H", f"Cookie: accountToken={tok}", "-o", gn, "--", gf_url], cwd=dest, check=True)
+                      ok = True
+              sys.exit(0 if ok else 1)
+
+          # 6. Direct HTTP/HTTPS
+          safe_url = resolve_safe_url(url)
+          out_name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(safe_url).path) or "download.bin")[:120]
+          run(["curl", "-fSL", "--max-redirs", "0", "-A", UA, "-o", out_name, "--", safe_url])
+          EOF
+          chmod +x /tmp/re-tools/bin/crai-fetch
+
+          # 1-shot fast RE triage CLI (APK/APKS/XAPK/ZIP/ELF/PE/.NET/Flutter/Unity/UPX in <2s)
+          cat <<'TRIEOF' > /tmp/re-tools/bin/crai-triage
+          #!/usr/bin/env python3
+          import os, sys, zipfile, subprocess
+
+          if len(sys.argv) < 2:
+              print("Usage: crai-triage <file>", file=sys.stderr)
+              sys.exit(2)
+
+          p = sys.argv[1]
+          if not os.path.exists(p):
+              print(f"Not found: {p}", file=sys.stderr)
+              sys.exit(1)
+
+          sz = os.path.getsize(p)
+          ft = subprocess.run(["file", "-b", p], capture_output=True, text=True).stdout.strip()
+          print(f"FILE: {os.path.basename(p)} ({sz/1048576:.2f} MB) | {ft}")
+
+          with open(p, "rb") as f:
+              head = f.read(4096)
+
+          if b"UPX!" in head:
+              print("PACKER: UPX detected")
+
+          if zipfile.is_zipfile(p):
+              with zipfile.ZipFile(p) as z:
+                  names = z.namelist()
+                  dex = [n for n in names if n.endswith(".dex")]
+                  sos = [n for n in names if n.endswith(".so")]
+                  apks = [n for n in names if n.endswith(".apk")]
+                  dlls = [n for n in names if n.endswith(".dll")]
+                  print(f"ARCHIVE: {len(names)} entries | dex={len(dex)} so={len(sos)} inner_apk={len(apks)} dll={len(dlls)}")
+                  tags = []
+                  if any("libapp.so" in n or "libflutter.so" in n for n in sos): tags.append("Flutter/Dart-AOT")
+                  if any("libil2cpp.so" in n or "global-metadata.dat" in n for n in names): tags.append("Unity-IL2CPP")
+                  if any("libreactnativejni.so" in n or "index.android.bundle" in n for n in names): tags.append("ReactNative")
+                  if any("libjiagu" in n or "libsecmain" in n or "libDexHelper" in n or "libexec" in n for n in sos): tags.append("Possible-Packer")
+                  if any("xposed_init" in n or "xposed_scope" in n or n.startswith("META-INF/xposed/") for n in names): tags.append("Xposed/LSPosed")
+                  if "module.prop" in names: tags.append("Magisk/KernelSU-Module")
+                  if tags:
+                      print("STACK:", ", ".join(tags))
+                  if "module.prop" in names:
+                      try:
+                          mprop = z.read("module.prop").decode("utf-8", "ignore").strip().replace("\n", " | ")
+                          print("ROLE: MAGISK_KSU_MODULE |", mprop[:180])
+                      except Exception:
+                          print("ROLE: MAGISK_KSU_MODULE")
+                  elif "AndroidManifest.xml" in names or apks:
+                      import tempfile, re as _re
+                      inspect_apk = p
+                      tmp_apk = None
+                      abis = set()
+                      for n in sos:
+                          parts = n.split("/")
+                          if len(parts) >= 3 and parts[0] == "lib":
+                              abis.add(parts[1])
+                      if "AndroidManifest.xml" not in names and apks:
+                          base_cand = next((a for a in apks if os.path.basename(a).lower() == "base.apk"), apks[0])
+                          tf = tempfile.NamedTemporaryFile(suffix=".apk", delete=False)
+                          tf.write(z.read(base_cand))
+                          tf.close()
+                          inspect_apk = tf.name
+                          tmp_apk = tf.name
+                          for a in apks:
+                              al = a.lower()
+                              for abi in ("arm64-v8a", "arm64_v8a", "armeabi-v7a", "armeabi_v7a", "x86_64", "x86"):
+                                  if abi in al:
+                                      abis.add(abi.replace("_", "-"))
+                      pkg = ""
+                      xml_txt = ""
+                      try:
+                          badg = subprocess.run(["aapt2", "dump", "badging", inspect_apk], capture_output=True, text=True).stdout
+                          for tok in badg.splitlines():
+                              if tok.startswith("package:"):
+                                  for part in tok.split():
+                                      if part.startswith("name='"):
+                                          pkg = part[6:].rstrip("'")
+                                          break
+                          xml_txt = subprocess.run(["aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", inspect_apk], capture_output=True, text=True).stdout
+                      except Exception:
+                          pass
+                      is_xposed = any("xposed_init" in n or n.startswith("META-INF/xposed/") for n in names) or ("xposedmodule" in xml_txt.lower())
+                      if abis:
+                          print("ABIS:", sorted(abis))
+                      if is_xposed:
+                          scopes = []
+                          for sc in ("META-INF/xposed/scope.list", "assets/xposed_scope"):
+                              if sc in names:
+                                  scopes.extend([ln.strip() for ln in z.read(sc).decode("utf-8", "ignore").splitlines() if ln.strip() and not ln.startswith("#")])
+                          if not scopes:
+                              try:
+                                  res_out = subprocess.run(["aapt2", "dump", "resources", inspect_apk], capture_output=True, text=True).stdout
+                                  in_arr = False
+                                  for ln in res_out.splitlines():
+                                      if "array/xposed_scope" in ln or "array/xposedscope" in ln:
+                                          in_arr = True
+                                          continue
+                                      if in_arr:
+                                          if ln.strip().startswith("resource "):
+                                              break
+                                          m = _re.search(r'"([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)"', ln)
+                                          if m:
+                                              scopes.append(m.group(1))
+                              except Exception:
+                                  pass
+                          print(f"ROLE: XPOSED_LSPOSED_MODULE | pkg={pkg} | target_scope={scopes[:12]}")
+                      else:
+                          kind_lbl = "SPLIT_BUNDLE" if tmp_apk else "SINGLE_APK"
+                          print(f"ROLE: TARGET_HOST_APP ({kind_lbl}) | pkg={pkg}")
+                      if tmp_apk:
+                          try: os.unlink(tmp_apk)
+                          except Exception: pass
+                  if apks:
+                      print("INNER APKS:", ", ".join(apks[:15]))
+                  if sos:
+                      print("NATIVE LIBS (top 20):", ", ".join(sos[:20]))
+                  if p.lower().endswith(".apk"):
+                      badg = subprocess.run(["aapt2", "dump", "badging", p], capture_output=True, text=True).stdout
+                      for line in badg.splitlines():
+                          if line.startswith(("package:", "sdkVersion:", "targetSdkVersion:", "launchable-activity:")):
+                              print("AAPT2:", line[:180])
+          elif head.startswith(b"MZ"):
+              print("FORMAT: Windows PE" + (" (.NET CLR)" if b"BSJB" in open(p, "rb").read(262144) else " (Native)"))
+          elif head.startswith(b"\x7fELF"):
+              sec = subprocess.run(["readelf", "-h", p], capture_output=True, text=True).stdout
+              for line in sec.splitlines():
+                  if any(k in line for k in ("Class:", "Machine:", "Type:", "Entry point")):
+                      print("ELF:", line.strip())
+          TRIEOF
+          chmod +x /tmp/re-tools/bin/crai-triage
+
+      - name: Run isolated AI Agent Sandbox
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
+          CRAI_API_BASE: https://crai.dpdns.org/v1
+          GH_RUN_ID: ${{ github.run_id }}
+          TG_CHAT_ID: ${{ inputs.chat_id }}
+          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
+          TG_FILE_ID: ${{ inputs.file_id }}
+          TG_FILE_NAME: ${{ inputs.file_name }}
+          TG_EXTRA_FILES: ${{ inputs.extra_files }}
+          TG_PROMPT: ${{ inputs.prompt }}
+          CRAI_MODEL: ${{ inputs.model }}
+          TG_LANG: ${{ inputs.lang }}
+          TG_RELAY_ROUND: ${{ inputs.relay_round }}
+          NODE_PATH: /tmp/pw-tools/node_modules
+          DATA_PYTHON: /tmp/pw-tools/data-venv/bin/python
+        run: node tg-agent/runner.mjs
+
+      - name: Notify user on early setup failure
+        if: failure()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ inputs.chat_id }}
+          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
+        run: |
+          if [ -n "$TG_STATUS_MSG_ID" ] && [ -n "$TG_BOT_TOKEN" ]; then
+            PAYLOAD=$(python3 -c 'import json,os; print(json.dumps({"chat_id":os.environ["TG_CHAT_ID"],"message_id":int(os.environ["TG_STATUS_MSG_ID"]),"text":"❌ Chưa thể hoàn tất yêu cầu. Vui lòng thử lại sau."}))' 2>/dev/null || true)
+            if [ -n "$PAYLOAD" ]; then
+              curl -sS -m 10 -X POST "https://crai.dpdns.org/api/telegram/rpc/editMessageText" \
+                -H "Authorization: Bearer $TG_BOT_TOKEN" \
+                -H "Content-Type: application/json" \
+                --data-binary "$PAYLOAD" >/dev/null || true
+            fi
+          fi
+
+  agent-sandbox-windows:
+    if: ${{ endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') }}
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout runner
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tg-agent
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cache Windows RE Toolbox
+        id: cache-re-win
+        uses: actions/cache@v4
+        with:
+          path: C:\re-tools
+          key: crai-re-tools-win-v3
+          restore-keys: |
+            crai-re-tools-win-v2
+            crai-re-tools-win-v1
+
+      - name: Install Windows RE Toolbox (on cache miss)
+        if: steps.cache-re-win.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\re-tools\bin, C:\re-tools\dotnet-tools | Out-Null
+          # 1. .NET C# Decompiler (ilspycmd)
+          if (-not (Test-Path C:\re-tools\dotnet-tools\ilspycmd.exe)) {
+            dotnet tool install --tool-path C:\re-tools\dotnet-tools ilspycmd
+          }
+          # 2. UPX Windows x64
+          if (-not (Test-Path C:\re-tools\bin\upx.exe)) {
+            try {
+              $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/upx/upx/releases/latest'
+              $asset = $rel.assets | Where-Object { $_.name -match 'win64\.zip$' } | Select-Object -First 1
+              if ($asset) {
+                Invoke-WebRequest -Uri $asset.browser_download_url -OutFile C:\re-tools\upx.zip
+                Expand-Archive -Path C:\re-tools\upx.zip -DestinationPath C:\re-tools\upx_tmp -Force
+                $exe = Get-ChildItem C:\re-tools\upx_tmp -Recurse -Filter upx.exe | Select-Object -First 1
+                if ($exe) { Copy-Item $exe.FullName C:\re-tools\bin\upx.exe -Force }
+                Remove-Item C:\re-tools\upx.zip, C:\re-tools\upx_tmp -Recurse -Force -ErrorAction SilentlyContinue
+              }
+            } catch {}
+          }
+          # 3. Python RE venv
+          if (-not (Test-Path C:\re-tools\venv\Scripts\python.exe)) {
+            python -m venv C:\re-tools\venv
+          }
+          if (-not (Test-Path C:\re-tools\venv\Scripts\python3.exe)) {
+            Copy-Item C:\re-tools\venv\Scripts\python.exe C:\re-tools\venv\Scripts\python3.exe -Force
+          }
+          C:\re-tools\venv\Scripts\pip.exe install -q --no-cache-dir --prefer-binary pefile capstone lief pycryptodome z3-solver unicorn gdown requests beautifulsoup4 pyinstaller
+          C:\re-tools\venv\Scripts\pip.exe install -q --no-cache-dir --only-binary=:all: frida-tools 2>$null; $global:LASTEXITCODE = 0
+
+      - name: Install Windows GUI Screenshot & Runtime Trace Helpers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\re-tools\bin | Out-Null
+          @'
+          param([string]$Out = "win_snap.png")
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+          if (Test-Path $Out) { Write-Output "WIN_SCREENSHOT=$Out ($((Get-Item $Out).Length) bytes)" }
+          '@ | Set-Content -Encoding UTF8 C:\re-tools\bin\crai-win-snap.ps1
+          '@echo off & powershell -NoProfile -ExecutionPolicy Bypass -File C:\re-tools\bin\crai-win-snap.ps1 %*' | Set-Content -Encoding ASCII C:\re-tools\bin\crai-win-snap.cmd
+          [IO.File]::WriteAllText('C:\re-tools\bin\crai-win-snap', "#!/usr/bin/env bash`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/re-tools/bin/crai-win-snap.ps1 `"`$@`"`n", [System.Text.UTF8Encoding]::new($false))
+
+          @'
+          param([Parameter(Mandatory=$true)][string]$Exe, [string]$Shot = "win_run.png", [int]$WaitSec = 5)
+          $p = Start-Process -FilePath $Exe -PassThru -ErrorAction Stop
+          Start-Sleep -Seconds $WaitSec
+          $alive = -not $p.HasExited
+          Write-Output "PID=$($p.Id) ALIVE=$alive EXIT_CODE=$(if($alive){'RUNNING'}else{$p.ExitCode})"
+          $conns = Get-NetTCPConnection -OwningProcess $p.Id -ErrorAction SilentlyContinue | Select-Object LocalPort, RemoteAddress, RemotePort, State
+          if ($conns) { Write-Output "TCP_CONNS:"; $conns | Format-Table -AutoSize | Out-String | Write-Output }
+          & C:\re-tools\bin\crai-win-snap.ps1 -Out $Shot
+          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          '@ | Set-Content -Encoding UTF8 C:\re-tools\bin\crai-win-run.ps1
+          '@echo off & powershell -NoProfile -ExecutionPolicy Bypass -File C:\re-tools\bin\crai-win-run.ps1 %*' | Set-Content -Encoding ASCII C:\re-tools\bin\crai-win-run.cmd
+          [IO.File]::WriteAllText('C:\re-tools\bin\crai-win-run', "#!/usr/bin/env bash`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/re-tools/bin/crai-win-run.ps1 `"`$@`"`n", [System.Text.UTF8Encoding]::new($false))
+
+      - name: Run isolated Windows AI Agent Sandbox
+        shell: pwsh
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
+          CRAI_API_BASE: https://crai.dpdns.org/v1
+          CRAI_WORK_DIR: C:\crai-work
+          GH_RUN_ID: ${{ github.run_id }}
+          TG_CHAT_ID: ${{ inputs.chat_id }}
+          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
+          TG_FILE_ID: ${{ inputs.file_id }}
+          TG_FILE_NAME: ${{ inputs.file_name }}
+          TG_EXTRA_FILES: ${{ inputs.extra_files }}
+          TG_PROMPT: ${{ inputs.prompt }}
+          CRAI_MODEL: ${{ inputs.model }}
+          TG_LANG: ${{ inputs.lang }}
+          TG_RELAY_ROUND: ${{ inputs.relay_round }}
+        run: node tg-agent/runner.mjs
+
+      - name: Notify user on early Windows setup failure
+        if: failure()
+        shell: pwsh
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ inputs.chat_id }}
+          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
+        run: |
+          if ($env:TG_STATUS_MSG_ID -and $env:TG_BOT_TOKEN) {
+            $body = @{ chat_id = $env:TG_CHAT_ID; message_id = [int]$env:TG_STATUS_MSG_ID; text = '❌ Chưa thể hoàn tất yêu cầu. Vui lòng thử lại sau.' } | ConvertTo-Json -Compress
+            try {
+              Invoke-RestMethod -Method Post -Uri 'https://crai.dpdns.org/api/telegram/rpc/editMessageText' -Headers @{ Authorization = "Bearer $env:TG_BOT_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 10 | Out-Null
+            } catch {}
+          }
