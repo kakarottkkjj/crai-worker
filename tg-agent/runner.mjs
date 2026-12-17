@@ -1550,10 +1550,11 @@ async function runTask(warmRound = 0) {
     });
 
     if (!Array.isArray(msg.tool_calls) || msg.tool_calls.length === 0) {
-      // Hard deliverable gate: ensure deliverables + Web UI PC/Mobile screenshots are actually tested and sent!
+      // Hard deliverable gate: ensure deliverables (not just report.txt) + Web UI PC/Mobile screenshots are actually tested and sent!
+      const hasBundleOrBinarySent = sentFileNames.some((n) => /\.(zip|7z|tar|gz|apk|apks|xapk|exe|dll|msi|so|dex|jar|py|lua|js|ts|mjs|c|cpp|cs|dart|json)$/i.test(String(n || '')));
       const sentImagesCount = sentFileNames.filter((n) => /\.(png|jpe?g|webp)$/i.test(String(n || ''))).length;
       const missingWebShots = isWebUiTask && sentImagesCount < 2;
-      if (((expectsDeliverable && filesSent === 0) || missingWebShots) && !nudgedDeliverable && step < MAX_STEPS - 2) {
+      if (((expectsDeliverable && !hasBundleOrBinarySent) || missingWebShots) && !nudgedDeliverable && step < MAX_STEPS - 2) {
         nudgedDeliverable = true;
         finalReply = '';
         messages.push({
@@ -1623,7 +1624,7 @@ async function runTask(warmRound = 0) {
               content: [
                 'You are a strict, independent Senior QA & Reverse-Engineering/Full-Stack Reviewer.',
                 'Verify whether the agent ACTUALLY completed every aspect of the user request with real execution proof:',
-                '1. Reverse Engineering / Crack / Patch (APK/EXE/Lua/ELF): Check ZIP_INSPECT — were all relevant decompiled/decoded source files & patched binaries actually inside the delivered .zip (not empty/missing)? For patched/rebuilt APK, was `apksigner verify` AND `crai-emu test` (install + launch + no crash) actually run with proof?',
+                '1. Reverse Engineering / Crack / Patch (APK/EXE/Lua/ELF): Check ZIP_INSPECT — were all relevant decompiled/decoded source files & patched binaries actually inside the delivered .zip (not empty/missing)? Sending ONLY report.txt/.md without a real .zip source/artifact bundle MUST FAIL! For patched/rebuilt APK, was `apksigner verify` AND `crai-emu test` (install + launch + no crash) actually run with proof?',
                 '2. Web / UI / Game: Were server startup, HTTP 200, non-blank UI (`innerText.length > 30`), zero console/pageerror, zero horizontal overflow on BOTH PC (1280x800) and Mobile (390x844), semgrep/gitleaks, and BOTH `ui-pc.png` + `ui-mobile.png` (>10KB, not `[SUSPICIOUS_SMALL_OR_BLANK]`) + source `.zip` sent?',
                 '3. Android App / Data / Scripts / EXE: Were scripts/apps actually executed/compiled/tested without errors (check RUFF_PYTHON_ERRORS is empty), and output files (.apk/.exe/.xlsx/.pdf/.png) verified non-empty and sent?',
                 '4. Honesty: Does the draft report match real observed evidence with NO fabricated or missing core features?',
@@ -1792,9 +1793,10 @@ async function runTask(warmRound = 0) {
     finalReply = 'Chưa tạo được báo cáo kết quả cho yêu cầu này.';
   }
 
-  // dsh-inspired Deliverable Safety Net: if the agent produced artifacts (e.g. out_bundle/, patched APK/zip, skill/project dirs)
-  // but forgot to call send_file, automatically package & ship them so the user NEVER leaves empty-handed!
-  if (filesSent === 0 && (downloadedFiles.length > 0 || isCreateBuildTask)) {
+  // dsh-inspired Deliverable Safety Net: if the agent produced artifacts (e.g. out_bundle/, decompiled/, patched APK/zip)
+  // but forgot to call send_file (or only sent report.txt), automatically package & ship them so the user NEVER leaves empty-handed!
+  const hasRealDeliverableSent = sentFileNames.some((n) => /\.(zip|7z|tar|gz|apk|apks|xapk|exe|dll|msi|so|dex|jar|py|lua|js|ts|mjs|c|cpp|cs|dart|json)$/i.test(String(n || '')));
+  if (!hasRealDeliverableSent && (downloadedFiles.length > 0 || isCreateBuildTask)) {
     try {
       const inputSet = new Set(downloadedFiles.map((f) => f.name));
       const entries = await readdir(WORK_DIR);

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'crai-portal/tools/**'
+      - 'crai-portal/tests/smoke.test.mjs'
       - 'tg-agent/*.mjs'
       - '.github/workflows/tg-agent.yml'
       - '.github/workflows/auto-audit.yml'
@@ -30,6 +31,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Run portal smoke test if present
+        run: |
+          if [ -f crai-portal/tests/smoke.test.mjs ]; then node crai-portal/tests/smoke.test.mjs; fi
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
