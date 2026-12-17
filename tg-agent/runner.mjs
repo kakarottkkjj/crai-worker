@@ -9,7 +9,7 @@ import { finalDeliveryStatus, transferProgress } from './delivery-status.mjs';
 import { createWriteStream, openSync, closeSync, realpathSync, lstatSync, existsSync, mkdtempSync, chmodSync, constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { mkdir, readFile, writeFile, appendFile, readdir, stat, open, chmod } from 'node:fs/promises';
-import { join, resolve, basename, dirname, sep } from 'node:path';
+import { join, resolve, basename, dirname, sep, relative } from 'node:path';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -173,6 +173,9 @@ let lastEditMs = 0;
 let transferLine = '';
 let filesSent = 0;
 let sentFileNames = [];
+let sentFilePaths = []; // relative paths (to WORK_DIR) parallel to sentFileNames for QA deep inspection
+let inputFileNames = new Set(); // every downloaded user input name across warm rounds (never overwrite)
+let generatedReportName = ''; // reuse our own generated report name across warm rounds
 let sentDeliverables = []; // { fileId, fileName, fileSize } for free Telegram workspace continuity!
 
 function formatElapsed() {
@@ -304,14 +307,22 @@ async function sendLongText(text) {
   if (!clean) return;
   const kb = postResultKeyboard();
   if (clean.length > 1400) {
-    const reportPath = join(WORK_DIR, 'report.txt');
+    let reportName = generatedReportName;
+    if (!reportName || inputFileNames.has(reportName)) {
+      const stem = inputFileNames.has('report.txt') ? 'crai-report' : 'report';
+      reportName = `${stem}.txt`;
+      let i = 2;
+      while (inputFileNames.has(reportName)) reportName = `${stem}_${i++}.txt`;
+      generatedReportName = reportName;
+    }
+    const reportPath = join(WORK_DIR, reportName);
     await writeFile(reportPath, clean, 'utf8');
     const shortPreview = clean.split(/\r?\n/).filter((l) => l.trim()).slice(0, 4).join('\n').slice(0, 320);
     await sendFormattedMessage(
-      `${shortPreview}\n\n📄 Đã đóng gói báo cáo đầy đủ (${clean.length} ký tự) vào tệp \`report.txt\` bên dưới.`,
+      `${shortPreview}\n\n📄 Đã đóng gói báo cáo đầy đủ (${clean.length} ký tự) vào tệp \`${reportName}\` bên dưới.`,
       kb,
     );
-    await sendTelegramFile('report.txt', '📄 Báo cáo phân tích đầy đủ (report.txt)');
+    await sendTelegramFile(reportName, `📄 Báo cáo phân tích đầy đủ (${reportName})`);
     return;
   }
   await sendFormattedMessage(clean, kb);
@@ -378,7 +389,7 @@ async function sendTelegramFile(filePath, caption = '') {
   const docId = j?.result?.document?.file_id || photoArr[photoArr.length - 1]?.file_id;
   if (fr.ok && j?.ok === true && typeof docId === 'string' && docId.trim()) {
     const fn = basename(abs);
-    if (fn !== 'report.txt' && !/\.(png|jpe?g|webp)$/i.test(fn)) {
+    if (fn !== 'report.txt' && fn !== generatedReportName && !/\.(png|jpe?g|webp)$/i.test(fn)) {
       sentDeliverables.push({ fileId: docId, fileName: fn, fileSize: totalSize });
     }
     return `Sent ${fn} (${totalSize} bytes) to Telegram.`;
@@ -759,6 +770,25 @@ function safeParseToolArgs(raw) {
   return { ok: false, error: `Invalid/truncated JSON in tool arguments (${s.slice(0, 120)}...). Retry with valid JSON.` };
 }
 
+function parseQaVerdict(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return null;
+  s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start >= 0 && end > start) s = s.slice(start, end + 1);
+  let parsed;
+  try { parsed = JSON.parse(s); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const verdict = String(parsed.verdict ?? parsed.Verdict ?? parsed.result ?? '').trim().toUpperCase();
+  if (verdict !== 'PASS' && verdict !== 'FAIL') return null;
+  let issues = parsed.issues ?? parsed.problems ?? parsed.findings ?? [];
+  if (typeof issues === 'string') issues = issues.trim() ? [issues.trim()] : [];
+  if (!Array.isArray(issues)) issues = [];
+  issues = issues.map((x) => (typeof x === 'string' ? x.trim() : JSON.stringify(x))).filter(Boolean);
+  return { verdict, issues };
+}
+
 async function runSubagentLoop(task) {
   await updateStatus('⚙️ Đang xử lý yêu cầu...');
   const subMsgs = [
@@ -983,6 +1013,12 @@ async function executeTool(name, args, isSubagent = false) {
     }
     if (name === 'send_file') {
       const fn = basename(String(args?.path || ''));
+      let relPath = fn;
+      try {
+        const abs = safeWorkPath(args?.path);
+        const rel = relative(resolve(WORK_DIR), abs);
+        if (rel && !rel.startsWith('..')) relPath = rel.replace(/\\/g, '/');
+      } catch {}
       await updateStatus(`📤 Đang gửi ${fn}...`, true);
       const resMsg = await sendTelegramFile(args?.path, args?.caption || '');
       console.log('[delivery] File send attempted');
@@ -990,6 +1026,7 @@ async function executeTool(name, args, isSubagent = false) {
         const isScreenshot = /\.(png|jpe?g|webp)$/i.test(fn);
         if (!isScreenshot) filesSent++;
         sentFileNames.push(fn);
+        sentFilePaths.push(relPath);
         if (/\.zip$/i.test(fn) && !sentFileNames.some((f) => /\.(apk|apks|exe|dll|msi)$/i.test(f))) {
           return `${resMsg} — REMINDER: If you built a finished signed .apk or patched .exe/.dll, also call send_file DIRECTLY on that standalone .apk/.exe/.dll so the user can tap to install/run it immediately without unzipping!`;
         }
@@ -1306,6 +1343,7 @@ async function loadRelevantSkills(fileName, prompt, minScore = 9, maxChars = 32_
 }
 
 async function runTask(warmRound = 0) {
+  const taskStartedAt = Date.now();
   await mkdir(WORK_DIR, { recursive: true });
   if (!IS_WIN && warmRound === 0) {
     await shellIsolation.verify();
@@ -1372,6 +1410,7 @@ async function runTask(warmRound = 0) {
   }
 
   const downloadedFiles = await downloadAllTelegramFiles();
+  for (const f of downloadedFiles) inputFileNames.add(f.name);
   const fileInfo = downloadedFiles[0] || null;
   if (downloadedFiles.length > 1) {
     const totalMb = (downloadedFiles.reduce((a, f) => a + f.size, 0) / (1024 * 1024)).toFixed(2);
@@ -1478,6 +1517,14 @@ async function runTask(warmRound = 0) {
   const isCreateBuildTask = isWebUiTask || /(tạo bộ|viết bộ|tạo skill|bộ skill|tạo project|dựng project|viết tool|đóng gói|nén zip|xuất zip|tạo zip|build|tạo gói|create.*tool|create.*skill|build.*project|package.*zip)/i.test(USER_PROMPT);
   const expectsDeliverable = (downloadedFiles.length > 0 || isCreateBuildTask)
     && (isWebUiTask || /(dịch ngược|decompile|source|patch|sửa|viết|tạo|build|đóng gói|zip|extract|bung|xuất|gửi|file|code|script|decode|unpack|repack|crack|bypass|skill|tool|project)/i.test(USER_PROMPT));
+  const STRICT_BUNDLE_TASK_RE = /(dịch ngược|decompile|full source|mã nguồn|bung|\b(?:source|reverse|unpack|extract|repack|rebuild|patch|crack|apk|apks|xapk|exe|dll|elf|il2cpp)\b)/i;
+  const FINAL_DELIVERABLE_RE = /\.(zip|7z|tar|gz|apk|apks|xapk|exe|dll|msi)$/i;
+  const LOOSE_CODE_RE = /\.(so|dex|jar|py|lua|js|ts|mjs|c|cpp|cs|dart|json)$/i;
+  const isBundleRequiredTask = isCreateBuildTask || STRICT_BUNDLE_TASK_RE.test(USER_PROMPT);
+  const hasSubmittedDeliverable = () => sentFileNames.some((n) => {
+    const s = String(n || '');
+    return FINAL_DELIVERABLE_RE.test(s) || (!isBundleRequiredTask && LOOSE_CODE_RE.test(s));
+  });
   let nudgedDeliverable = false;
   let qaRound = 0;
   const MAX_QA_ROUNDS = 2;
@@ -1489,7 +1536,7 @@ async function runTask(warmRound = 0) {
   let completedNormally = false;
   await logEvent('start', { fileCount: downloadedFiles.length, relayRound: RELAY_ROUND });
   for (let step = 1; step <= MAX_STEPS; step++) {
-    if (Date.now() - RUNNER_STARTED_AT >= RELAY_TIME_BUDGET_MS) {
+    if (Date.now() - taskStartedAt >= RELAY_TIME_BUDGET_MS || Date.now() - RUNNER_STARTED_AT >= VM_MAX_LIFE_MS) {
       timeBudgetHit = true;
       break;
     }
@@ -1551,7 +1598,7 @@ async function runTask(warmRound = 0) {
 
     if (!Array.isArray(msg.tool_calls) || msg.tool_calls.length === 0) {
       // Hard deliverable gate: ensure deliverables (not just report.txt) + Web UI PC/Mobile screenshots are actually tested and sent!
-      const hasBundleOrBinarySent = sentFileNames.some((n) => /\.(zip|7z|tar|gz|apk|apks|xapk|exe|dll|msi|so|dex|jar|py|lua|js|ts|mjs|c|cpp|cs|dart|json)$/i.test(String(n || '')));
+      const hasBundleOrBinarySent = hasSubmittedDeliverable();
       const sentImagesCount = sentFileNames.filter((n) => /\.(png|jpe?g|webp)$/i.test(String(n || ''))).length;
       const missingWebShots = isWebUiTask && sentImagesCount < 2;
       if (((expectsDeliverable && !hasBundleOrBinarySent) || missingWebShots) && !nudgedDeliverable && step < MAX_STEPS - 2) {
@@ -1561,7 +1608,7 @@ async function runTask(warmRound = 0) {
           role: 'user',
           content: missingWebShots
             ? `You have sent ${sentImagesCount}/2 required Web UI verification screenshots! Before finishing: 1) Start your dev server with \`job_start\`, 2) Run a real Playwright script (\`NODE_PATH=/tmp/pw-tools/node_modules\`) testing BOTH PC (\`1280x800\`) and Mobile (\`390x844\`) viewports — assert zero \`console.error\`/\`pageerror\`/HTTP>=400, non-empty rendered UI (\`document.body.innerText.trim().length > 30\`), zero horizontal overflow (\`document.documentElement.scrollWidth <= window.innerWidth\`), click core flows, and capture \`ui-pc.png\` + \`ui-mobile.png\` (>10KB each), 3) Fix any UI/layout/JS bugs found and re-capture, 4) Upload \`ui-pc.png\`, \`ui-mobile.png\`, and the clean source \`.zip\` (excluding \`node_modules\`) via \`send_file\`.`
-            : 'You have NOT called `send_file` yet! Before finishing: 1) Run a real verification test — for any patched/rebuilt `.apk`, you MUST run `crai-emu test <patched.apk> emu_test.png` (adb install + launch + logcat crash check + screenshot); for other builds run `bash demo/verify.sh` / `python3 -m py_compile` / `apksigner verify`, 2) Upload the standalone finished `.apk`/`.exe`/`.dll` (and `emu_test.png` if tested on emulator) directly via `send_file` plus any supporting `.zip` bundle, and 3) Give your final concise summary with the exact verification result.',
+            : 'You have NOT sent a complete deliverable bundle yet! Before finishing: 1) Run a real verification test — for any patched/rebuilt `.apk`, you MUST run `crai-emu test <patched.apk> emu_test.png` (adb install + launch + logcat crash check + screenshot); for other builds run `bash demo/verify.sh` / `python3 -m py_compile` / `apksigner verify`, 2) For reverse/decompile/full-source/build tasks a single loose `.py/.json/.js/.so` does NOT count — upload the required `.zip` source/artifact bundle (or standalone finished `.apk`/`.exe`/`.dll`/`.msi`) directly via `send_file`, and 3) Give your final concise summary with the exact verification result.',
         });
         continue;
       }
@@ -1595,8 +1642,11 @@ async function runTask(warmRound = 0) {
         let deepChecks = '';
         try {
           const chkParts = [];
-          for (const fn of sentFileNames) {
-            const fp = join(WORK_DIR, basename(String(fn || '')));
+          for (let i = 0; i < sentFileNames.length; i++) {
+            const fn = sentFileNames[i];
+            const rel = sentFilePaths[i] || basename(String(fn || ''));
+            let fp;
+            try { fp = safeWorkPath(rel); } catch { fp = join(WORK_DIR, basename(String(fn || ''))); }
             if (!existsSync(fp)) continue;
             if (/\.zip$/i.test(fn)) {
               const pyList = await execFileAsync(IS_WIN ? 'python' : 'python3', [
@@ -1617,6 +1667,8 @@ async function runTask(warmRound = 0) {
           }
           deepChecks = chkParts.join('\n\n');
         } catch {}
+        let parsedQa = null;
+        let qaErr = '';
         try {
           const qaRes = await callLlm([
             {
@@ -1644,17 +1696,30 @@ async function runTask(warmRound = 0) {
               ].filter(Boolean).join('\n\n'),
             },
           ], false);
-          const rawQa = (qaRes?.choices?.[0]?.message?.content || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-          const parsedQa = JSON.parse(rawQa);
-          if (parsedQa?.verdict === 'FAIL' && Array.isArray(parsedQa.issues) && parsedQa.issues.length > 0) {
-            finalReply = '';
-            messages.push({
-              role: 'user',
-              content: `INDEPENDENT QA REVIEW FAILED (Round ${qaRound}/${MAX_QA_ROUNDS}). Fix ALL issues below, re-run real verification tests, upload any missing/updated files or screenshots via \`send_file\`, and then summarize:\n- ${parsedQa.issues.slice(0, 6).join('\n- ')}`,
-            });
-            continue;
-          }
-        } catch {}
+          const rawQa = (qaRes?.choices?.[0]?.message?.content || '').trim();
+          parsedQa = parseQaVerdict(rawQa);
+          if (!parsedQa) qaErr = `invalid or unparseable QA JSON: ${rawQa.slice(0, 160) || '(empty)'}`;
+        } catch (err) {
+          qaErr = String(err?.message || err);
+        }
+        if (!parsedQa) {
+          await logEvent('qa_parse_error', { qaRound, error: qaErr.slice(0, 300) });
+          parsedQa = {
+            verdict: 'FAIL',
+            issues: [`Independent QA judge could not produce a valid PASS/FAIL verdict (${qaErr}). Re-verify the actual deliverables and re-send any missing/updated files before concluding.`],
+          };
+        }
+        if (parsedQa.verdict === 'FAIL') {
+          const qaIssues = parsedQa.issues.length
+            ? parsedQa.issues
+            : ['Independent QA marked the result FAIL without details — re-verify that the required deliverables were actually produced and sent.'];
+          finalReply = '';
+          messages.push({
+            role: 'user',
+            content: `INDEPENDENT QA REVIEW FAILED (Round ${qaRound}/${MAX_QA_ROUNDS}). Fix ALL issues below, re-run real verification tests, upload any missing/updated files or screenshots via \`send_file\`, and then summarize:\n- ${qaIssues.slice(0, 6).join('\n- ')}`,
+          });
+          continue;
+        }
       }
       completedNormally = true;
       break;
@@ -1795,12 +1860,21 @@ async function runTask(warmRound = 0) {
 
   // dsh-inspired Deliverable Safety Net: if the agent produced artifacts (e.g. out_bundle/, decompiled/, patched APK/zip)
   // but forgot to call send_file (or only sent report.txt), automatically package & ship them so the user NEVER leaves empty-handed!
-  const hasRealDeliverableSent = sentFileNames.some((n) => /\.(zip|7z|tar|gz|apk|apks|xapk|exe|dll|msi|so|dex|jar|py|lua|js|ts|mjs|c|cpp|cs|dart|json)$/i.test(String(n || '')));
-  if (!hasRealDeliverableSent && (downloadedFiles.length > 0 || isCreateBuildTask)) {
+  const hasRealDeliverableSent = hasSubmittedDeliverable();
+  if (!hasRealDeliverableSent && (downloadedFiles.length > 0 || isBundleRequiredTask)) {
     try {
       const inputSet = new Set(downloadedFiles.map((f) => f.name));
+      const zipSkipDirs = new Set(['node_modules', '.next', '.cache', '__pycache__', 'dist', '.git']);
       const entries = await readdir(WORK_DIR);
-      const produced = entries.filter((e) => !inputSet.has(e) && !e.startsWith('.') && e !== 'report.txt' && !/\.(png|jpe?g|webp)$/i.test(e));
+      const produced = entries.filter((e) =>
+        !inputSet.has(e)
+        && !e.startsWith('.')
+        && e !== 'report.txt'
+        && e !== generatedReportName
+        && e !== 'crai-result-bundle.zip'
+        && !zipSkipDirs.has(e)
+        && !/\.spill/i.test(e)
+        && !/\.(png|jpe?g|webp)$/i.test(e));
       if (produced.length > 0) {
         const finishedApk = produced.find((e) => /\.apk$/i.test(e) && !/(unsigned|unaligned|aligned|tmp|base|split_)/i.test(e))
           || produced.find((e) => /\.apk$/i.test(e));
@@ -1810,7 +1884,7 @@ async function runTask(warmRound = 0) {
           await updateStatus(`📤 Đang gửi ${prebuilt}...`, true);
           const r = await sendTelegramFile(prebuilt, `📦 Thành phẩm (${prebuilt})`);
           console.log('[delivery] File send attempted');
-          if (r.startsWith('Sent ')) { filesSent++; sentFileNames.push(prebuilt); }
+          if (r.startsWith('Sent ')) { filesSent++; sentFileNames.push(prebuilt); sentFilePaths.push(prebuilt); }
         } else {
           const bundleName = 'crai-result-bundle.zip';
           if (IS_WIN) {
@@ -1822,18 +1896,30 @@ async function runTask(warmRound = 0) {
               + '  if os.path.islink(t) or not inside(t): continue\n'
               + '  if os.path.isdir(t):\n'
               + '    for r,ds,fs in os.walk(t, followlinks=False):\n'
-              + '      ds[:] = [d for d in ds if not os.path.islink(os.path.join(r,d)) and inside(os.path.join(r,d)) and d != ".git"]\n'
+              + '      ds[:] = [d for d in ds if not os.path.islink(os.path.join(r,d)) and inside(os.path.join(r,d)) and d not in (".git","node_modules",".next",".cache","__pycache__","dist")]\n'
               + '      for f in fs:\n'
               + '        fp = os.path.join(r,f)\n'
-              + '        if not os.path.islink(fp) and inside(fp) and ".spill" not in f: z.write(fp)\n'
-              + '  elif ".spill" not in t:\n'
+              + '        if not os.path.islink(fp) and inside(fp) and ".spill" not in f and f != sys.argv[1]: z.write(fp)\n'
+              + '  elif ".spill" not in t and os.path.basename(t) != sys.argv[1]:\n'
               + '    z.write(t)\n'
               + 'z.close()',
               bundleName, ...produced,
             ], { cwd: WORK_DIR, env: BASH_ENV, timeout: 120_000 }).catch(() => {});
           } else {
             const targets = produced.map((e) => `./${e}`);
-            await execFileAsync('/usr/bin/zip', ['-rqy', bundleName, ...targets, '-x', '*/.git/*', '*.spill*'], {
+            const zipExcludes = [
+              '*/.git/*', '*/.git',
+              '*/node_modules/*', '*/node_modules',
+              '*/.next/*', '*/.next',
+              '*/.cache/*', '*/.cache',
+              '*/__pycache__/*', '*/__pycache__',
+              '*/dist/*', '*/dist',
+              '*.spill*', '*/crai-result-bundle.zip', 'crai-result-bundle.zip',
+            ];
+            await execFileAsync('/usr/bin/zip', [
+              '-rqy', bundleName, ...targets,
+              ...zipExcludes.flatMap((p) => ['-x', p]),
+            ], {
               cwd: WORK_DIR,
               env: BASH_ENV,
               timeout: 120_000,
@@ -1844,7 +1930,7 @@ async function runTask(warmRound = 0) {
             await updateStatus('📤 Đang gửi kết quả...', true);
             const r = await sendTelegramFile(bundleName, `📦 Toàn bộ kết quả phân tích / dịch ngược (${bundleName})`);
             console.log('[delivery] Bundle send attempted');
-            if (r.startsWith('Sent ')) { filesSent++; sentFileNames.push(bundleName); }
+            if (r.startsWith('Sent ')) { filesSent++; sentFileNames.push(bundleName); sentFilePaths.push(bundleName); }
           }
         }
       }
@@ -1968,6 +2054,7 @@ async function main() {
       recentSteps = [];
       filesSent = 0;
       sentFileNames = [];
+      sentFilePaths = [];
       sentDeliverables = [];
       todoSummaryLine = '';
       hasPendingTodos = false;
