@@ -1,0 +1,51 @@
+name: CRAI Auto Source-Code Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crai-portal/tools/**'
+      - 'tg-agent/*.mjs'
+      - '.github/workflows/tg-agent.yml'
+      - '.github/workflows/auto-audit.yml'
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: crai-auto-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auto-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Ruff check mail-pay-watcher.py
+        run: |
+          python -m pip install ruff==0.11.13
+          python -m ruff check --output-format=github crai-portal/tools/mail-pay-watcher.py
+
+      - name: Run autonomous source-code audit
+        if: ${{ !cancelled() }}
+        env:
+          CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
+          CRAI_API_BASE: https://crai.dpdns.org/v1
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_ADMIN_CHAT_ID: '6641316653'
+        run: node tg-agent/auto-audit.mjs

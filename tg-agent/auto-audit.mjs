@@ -1,5 +1,5 @@
 // Autonomous background source-code auditor for cracksteam456/crai-stack.
-// Runs on push/schedule via GitHub Actions (zero manual commands).
+// Runs on push, pull requests, and a schedule via GitHub Actions.
 // Only notifies admin on Telegram if a real syntax error or CRITICAL/HIGH bug is found (low-interruption DSH style).
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -63,7 +63,7 @@ async function runStaticChecks() {
 
 async function auditWorker(name, specs) {
   const code = readNumbered(specs);
-  if (!code || !API_KEY) return [];
+  if (!code) throw new Error(`${name}: no source files found`);
   const prompt = [
     `You are an automated principal security & full-stack auditor (${name}).`,
     'Trace cross-file interactions and report ONLY concrete, high-confidence CRITICAL or HIGH bugs (runtime crashes, HTTP 500, auth/billing bypass, Warm VM/Relay desync, silent failures).',
@@ -88,16 +88,15 @@ async function auditWorker(name, specs) {
       }),
       signal: AbortSignal.timeout(180_000),
     });
-    if (!r.ok) return [];
-    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`audit API returned HTTP ${r.status}`);
+    const j = await r.json();
     let txt = String(j?.choices?.[0]?.message?.content || '').trim();
     txt = txt.replace(/^```(?:json)?\s*|\s*```$/g, '');
     const parsed = JSON.parse(txt);
-    return Array.isArray(parsed?.bugs)
-      ? parsed.bugs.filter((b) => b && (b.severity === 'CRITICAL' || b.severity === 'HIGH'))
-      : [];
-  } catch {
-    return [];
+    if (!Array.isArray(parsed?.bugs)) throw new Error('audit response must contain a bugs array');
+    return parsed.bugs.filter((b) => b && (b.severity === 'CRITICAL' || b.severity === 'HIGH'));
+  } catch (err) {
+    throw new Error(`${name}: ${err?.message || err}`, { cause: err });
   }
 }
 
@@ -113,6 +112,8 @@ async function notifyAdmin(text) {
 
 async function main() {
   const staticErrors = await runStaticChecks();
+  for (const error of staticErrors) console.error(error);
+  if (!API_KEY) throw new Error('CRAI_API_KEY is required for the API audit');
   const workers = [
     ['W1: Bot <-> Runner Warm VM & Pool', [['crai-portal/tools/tg-bot.mjs', 1180, 1450], ['crai-portal/tools/tg-bot.mjs', 3330, 3850], ['tg-agent/runner.mjs', 1310, 1980]]],
     ['W2: Portal Auth, Billing & TG Link', [['crai-portal/tools/mock-api.mjs', 300, 380], ['crai-portal/tools/mock-api.mjs', 1690, 1880], ['crai-portal/tools/mock-api.mjs', 2435, 2530]]],

@@ -1321,6 +1321,9 @@ async function runTask(warmRound = 0) {
           chat_id: CHAT_ID,
           run_id: process.env.GH_RUN_ID,
           status_msg_id: STATUS_MSG_ID,
+          repo: process.env.GITHUB_REPOSITORY,
+          relay_round: RELAY_ROUND,
+          is_win: IS_WIN,
         }),
         signal: AbortSignal.timeout(8_000),
       });
@@ -1705,7 +1708,7 @@ async function runTask(warmRound = 0) {
 
   // Auto-Relay: if time budget (~5h15m) or MAX_STEPS hit while work/todos remain unfinished,
   // snapshot workspace to VPS and trigger the next continuation chunk seamlessly!
-  if (!completedNormally && (timeBudgetHit || hasPendingTodos) && RELAY_ROUND < MAX_RELAY_ROUNDS && filesSent === 0) {
+  if (!completedNormally && (hasPendingTodos || (timeBudgetHit && filesSent === 0)) && RELAY_ROUND < MAX_RELAY_ROUNDS) {
     for (const j of bgJobs.values()) {
       if (!j.done) {
         try { j.child.kill('SIGKILL'); } catch {}
@@ -1736,6 +1739,8 @@ async function runTask(warmRound = 0) {
             body: JSON.stringify({
               chat_id: CHAT_ID,
               run_id: process.env.GH_RUN_ID || '',
+              status_msg_id: STATUS_MSG_ID,
+              relaying: true,
               file_name: fileInfo?.name || RAW_FILE_NAME || '',
               prompt: USER_PROMPT,
               report: progNote,
@@ -1750,14 +1755,15 @@ async function runTask(warmRound = 0) {
               chat_id: CHAT_ID,
               status_msg_id: STATUS_MSG_ID,
               run_id: process.env.GH_RUN_ID || '',
+              file_name: RAW_FILE_NAME,
               relay_round: RELAY_ROUND + 1,
               prompt: USER_PROMPT,
               model: MODEL,
-              lang: LANG,
+              lang: LANG_CODE,
             }),
             signal: AbortSignal.timeout(15_000),
           });
-          if (relRes.ok) {
+          if (relRes.ok && (await relRes.json()).ok) {
             process.exit(0);
           }
         }
@@ -1845,6 +1851,12 @@ async function runTask(warmRound = 0) {
     }
   }
 
+  // Compact status message after delivering the result.
+  await sendLongText(finalReply);
+  recentSteps = [];
+  const doneLabel = finalDeliveryStatus({ expectsFile: expectsDeliverable, sentCount: filesSent });
+  await updateStatus(doneLabel, true, true, true);
+
   // Sync rich report + delivered file_ids back to Telegram bot session memory (enables free Workspace Continuity!)
   const memoryReport = [
     sentFileNames.length ? `[Deliverables sent: ${sentFileNames.join(', ')}]` : '',
@@ -1857,6 +1869,9 @@ async function runTask(warmRound = 0) {
       body: JSON.stringify({
         chat_id: CHAT_ID,
         run_id: process.env.GH_RUN_ID || '',
+        status_msg_id: STATUS_MSG_ID,
+        repo: process.env.GITHUB_REPOSITORY,
+        relay_round: RELAY_ROUND,
         file_name: fileInfo?.name || sentFileNames[0] || RAW_FILE_NAME || '',
         prompt: USER_PROMPT,
         report: memoryReport,
@@ -1877,11 +1892,6 @@ async function runTask(warmRound = 0) {
     }
   }
 
-  // Compact status message to 1 clean card upon completion (no giant wall of steps left in chat)
-  await sendLongText(finalReply);
-  recentSteps = [];
-  const doneLabel = finalDeliveryStatus({ expectsFile: expectsDeliverable, sentCount: filesSent });
-  await updateStatus(doneLabel, true, true, true);
   fetch(`${TG_PROXY_BASE}/sandbox-workspace?chat_id=${encodeURIComponent(CHAT_ID)}`, {
     method: 'DELETE',
     headers: { 'Authorization': `Bearer ${BOT_TOKEN}` },
@@ -1923,21 +1933,7 @@ async function runTask(warmRound = 0) {
 
 async function main() {
   let warmRound = 0;
-  try {
-    await runTask(0);
-  } catch (err) {
-    console.error('Task failed');
-    try {
-      await fetch(`${TG_PROXY_BASE}/sandbox-memory`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${BOT_TOKEN}` },
-        body: JSON.stringify({ chat_id: CHAT_ID, run_id: process.env.GH_RUN_ID || '' }),
-        signal: AbortSignal.timeout(8_000),
-      });
-    } catch {}
-    await updateStatus('❌ Chưa thể hoàn tất tác vụ. Bấm nút bên dưới để thử lại.', true, true, true, RETRY_KB);
-    if (!process.env.GH_RUN_ID) process.exit(1);
-  }
+  await runTask(0);
 
   // Keep VM warm & alive until idle timeout (45m) or VM max lifetime (335m)
   if (!process.env.GH_RUN_ID || !BOT_TOKEN || !CHAT_ID) return;
@@ -1982,7 +1978,7 @@ async function main() {
           await fetch(`${TG_PROXY_BASE}/sandbox-memory`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${BOT_TOKEN}` },
-            body: JSON.stringify({ chat_id: CHAT_ID, run_id: process.env.GH_RUN_ID || '' }),
+            body: JSON.stringify({ chat_id: CHAT_ID, run_id: process.env.GH_RUN_ID || '', status_msg_id: STATUS_MSG_ID }),
             signal: AbortSignal.timeout(8_000),
           });
         } catch {}
@@ -2006,4 +2002,7 @@ async function main() {
   }).catch(() => {});
 }
 
-main().catch(() => process.exit(1));
+main().catch(() => {
+  console.error('Task failed');
+  process.exit(1);
+});

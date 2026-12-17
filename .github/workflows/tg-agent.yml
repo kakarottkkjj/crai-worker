@@ -55,7 +55,8 @@ concurrency:
 
 jobs:
   agent-sandbox:
-    if: ${{ !endsWith(inputs.file_name, '.exe') && !endsWith(inputs.file_name, '.dll') && !endsWith(inputs.file_name, '.msi') }}
+    # GitHub Actions endsWith() matches case-insensitively.
+    if: ${{ !(endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -942,25 +943,9 @@ jobs:
           DATA_PYTHON: /tmp/pw-tools/data-venv/bin/python
         run: node tg-agent/runner.mjs
 
-      - name: Notify user on early setup failure
-        if: failure()
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ inputs.chat_id }}
-          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
-        run: |
-          if [ -n "$TG_STATUS_MSG_ID" ] && [ -n "$TG_BOT_TOKEN" ]; then
-            PAYLOAD=$(python3 -c 'import json,os; print(json.dumps({"chat_id":os.environ["TG_CHAT_ID"],"message_id":int(os.environ["TG_STATUS_MSG_ID"]),"text":"❌ Chưa thể hoàn tất yêu cầu. Vui lòng thử lại sau."}))' 2>/dev/null || true)
-            if [ -n "$PAYLOAD" ]; then
-              curl -sS -m 10 -X POST "https://crai.dpdns.org/api/telegram/rpc/editMessageText" \
-                -H "Authorization: Bearer $TG_BOT_TOKEN" \
-                -H "Content-Type: application/json" \
-                --data-binary "$PAYLOAD" >/dev/null || true
-            fi
-          fi
-
   agent-sandbox-windows:
-    if: ${{ endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') }}
+    # Keep this complementary to the Linux job using the same case-insensitive suffixes.
+    if: ${{ (endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi')) }}
     runs-on: windows-latest
     timeout-minutes: 350
     steps:
@@ -1069,17 +1054,22 @@ jobs:
           TG_RELAY_ROUND: ${{ inputs.relay_round }}
         run: node tg-agent/runner.mjs
 
-      - name: Notify user on early Windows setup failure
-        if: failure()
-        shell: pwsh
+  report-sandbox-failure:
+    needs: [agent-sandbox, agent-sandbox-windows]
+    if: ${{ !cancelled() && (needs.agent-sandbox.result == 'failure' || needs.agent-sandbox-windows.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report sandbox failure to the Telegram bot
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ inputs.chat_id }}
           TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
+          TG_RELAY_ROUND: ${{ inputs.relay_round }}
         run: |
-          if ($env:TG_STATUS_MSG_ID -and $env:TG_BOT_TOKEN) {
-            $body = @{ chat_id = $env:TG_CHAT_ID; message_id = [int]$env:TG_STATUS_MSG_ID; text = '❌ Chưa thể hoàn tất yêu cầu. Vui lòng thử lại sau.' } | ConvertTo-Json -Compress
-            try {
-              Invoke-RestMethod -Method Post -Uri 'https://crai.dpdns.org/api/telegram/rpc/editMessageText' -Headers @{ Authorization = "Bearer $env:TG_BOT_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 10 | Out-Null
-            } catch {}
-          }
+          payload=$(jq -cn --arg chat_id "$TG_CHAT_ID" --arg status_msg_id "$TG_STATUS_MSG_ID" \
+            --arg run_id "$GITHUB_RUN_ID" --arg repo "$GITHUB_REPOSITORY" --arg relay_round "$TG_RELAY_ROUND" \
+            '{$chat_id, $status_msg_id, $run_id, $repo, $relay_round, worker_failed: true}')
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 10 \
+            -H "Authorization: Bearer $TG_BOT_TOKEN" -H 'Content-Type: application/json' \
+            --data-binary "$payload" 'https://crai.dpdns.org/api/telegram/sandbox-memory' >/dev/null
