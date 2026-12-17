@@ -791,6 +791,7 @@ function parseQaVerdict(raw) {
 
 async function runSubagentLoop(task) {
   await updateStatus('⚙️ Đang xử lý yêu cầu...');
+  const subSkillBudget = { used: 0, max: MAX_SKILL_QUERIES };
   const subMsgs = [
     {
       role: 'system',
@@ -824,7 +825,7 @@ async function runSubagentLoop(task) {
     }
     for (const tc of m.tool_calls) {
       const { ok, args: a, error: parseErr } = safeParseToolArgs(tc.function?.arguments);
-      const out = ok ? await executeTool(tc.function?.name, a, true) : parseErr;
+      const out = ok ? await executeTool(tc.function?.name, a, true, subSkillBudget) : parseErr;
       subMsgs.push({ role: 'tool', tool_call_id: tc.id, content: String(out || '') });
     }
   }
@@ -900,6 +901,7 @@ function runBashNoStdin(cmd, timeoutMs = 180_000) {
     const timer = setTimeout(() => {
       timedOut = true;
       try { child.kill('SIGKILL'); } catch {}
+      if (IS_WIN && child?.pid) execFileAsync('taskkill', ['/F', '/T', '/PID', String(child.pid)]).catch(() => {});
       if (!IS_WIN) shellIsolation.killJob(jobTag);
       graceTimer = setTimeout(() => {
         finish(`\n[timed out after ${Math.round(timeoutMs / 1000)}s — use job_start for long builds]`);
@@ -919,13 +921,14 @@ function runBashNoStdin(cmd, timeoutMs = 180_000) {
   });
 }
 
-async function executeTool(name, args, isSubagent = false) {
+async function executeTool(name, args, isSubagent = false, skillBudget = null) {
   try {
     if (name === 'run_bash') {
       const cmd = String(args?.command || '').trim();
       if (!cmd) return 'Empty command';
       if (!isSubagent && args?.summary) await updateStatus(`⚙️ ${safeProgressText(args.summary)}`);
-      const { stdout, stderr } = await runBashNoStdin(cmd, 180_000);
+      const bashTimeout = /\bcrai-emu\b/i.test(cmd) ? 420_000 : 180_000;
+      const { stdout, stderr } = await runBashNoStdin(cmd, bashTimeout);
       const combined = `${stdout || ''}${stderr ? '\n[stderr]\n' + stderr : ''}`.trim();
       if (combined.length > 10_000) {
         // dsh-style spill-to-disk: keep full output searchable instead of discarding the middle!
@@ -1036,10 +1039,13 @@ async function executeTool(name, args, isSubagent = false) {
     if (name === 'load_skill') {
       const q = String(args?.query || '').trim().toLowerCase();
       if (!q) return 'Empty query';
-      if (skillQueriesUsed >= MAX_SKILL_QUERIES) {
+      const used = skillBudget ? skillBudget.used : skillQueriesUsed;
+      const maxQ = skillBudget ? skillBudget.max : MAX_SKILL_QUERIES;
+      if (used >= maxQ) {
         return 'Technical reference lookup limit reached for this session. Proceed with available tools and evidence.';
       }
-      skillQueriesUsed++;
+      if (skillBudget) skillBudget.used++;
+      else skillQueriesUsed++;
       const { text, count } = await loadRelevantSkills('', q, 6, 32_000);
       if (!count || !text) return `No additional reference found for "${q}"`;
       if (!isSubagent) await updateStatus('🧠 Đang tra cứu kỹ thuật bổ sung...');
@@ -1403,7 +1409,16 @@ async function runTask(warmRound = 0) {
         const buf = Buffer.from(await wsRes.arrayBuffer());
         const wsTar = join(RUNNER_PRIV_DIR, 'restore_ws.tar.gz');
         await writeFile(wsTar, buf);
-        await execFileAsync('tar', ['-xzf', wsTar, '-C', WORK_DIR], { timeout: 60_000 });
+        if (IS_WIN) {
+          const pyBin = existsSync('C:\\re-tools\\venv\\Scripts\\python.exe') ? 'C:\\re-tools\\venv\\Scripts\\python.exe' : 'python';
+          await execFileAsync(pyBin, [
+            '-c',
+            'import sys, tarfile; tarfile.open(sys.argv[1], "r:gz").extractall(sys.argv[2])',
+            wsTar, WORK_DIR,
+          ], { timeout: 60_000 });
+        } else {
+          await execFileAsync('tar', ['-xzf', wsTar, '-C', WORK_DIR], { timeout: 60_000 });
+        }
         if (!IS_WIN) await chmod(WORK_DIR, 0o777).catch(() => {});
       }
     } catch {}
@@ -1455,7 +1470,7 @@ async function runTask(warmRound = 0) {
     '2b. WEB, UI & SECURITY SELF-TESTING (Playwright + Chromium, `agent-browser`, `lighthouse`, `semgrep`, `gitleaks`, `cloudflared`, `rg` pre-installed on PATH / NODE_PATH=/tmp/pw-tools/node_modules): For any web app/site/API task, ALWAYS start the local server in background via `job_start`, verify HTTP endpoints, use `agent-browser` (compact accessibility-tree browser CLI) or a headless `require("playwright")` script to open pages at desktop (1280x800) and mobile (390x844), assert zero `console.error`/`pageerror`/HTTP>=400, click through core flows, run `semgrep --config auto .` and `gitleaks detect --no-git -s .` (plus `lighthouse` audit if needed) to catch XSS/SQLi/secrets/perf issues, capture verification screenshots, fix any issues found, and upload screenshots + source `.zip` via `send_file` before finishing. BONUS LIVE PREVIEW: You can also launch `cloudflared tunnel --url http://127.0.0.1:<PORT>` via `job_start`, read the `https://*.trycloudflare.com` URL from `job_status`, and share that Live Preview URL in your final reply so the user can test it live on their phone/PC during the 45-minute warm session!',
     '2c. LARGE REPOS, MEDIA & iOS/IPA: For GitHub repo URLs, `git clone` into `WORK_DIR`, use `repomix` / `rg` to index the codebase quickly, test & verify changes, and deliver a clean `.zip`/patch (or push branch if user provided a PAT). For media/docs, `ffmpeg`, `tesseract`, and `pdftotext` are on PATH. For iOS `.ipa`, unpack and analyze statically (`plistlib`, `lief`, `radare2`, `ghidra-headless`, `strings`) while stating honestly that iOS runtime/Xcode builds require macOS.',
     '2d. DATA, OFFICE, EXCEL, PDF & CHARTS (`data-python` / `$DATA_PYTHON` + `markitdown` CLI pre-installed with pandas, openpyxl, matplotlib, duckdb, pypdf, reportlab): Use `markitdown <file>` to convert `.docx`/`.pptx`/`.xlsx`/`.pdf`/HTML into clean Markdown, and `data-python` to compute exact metrics, generate clean `.png` charts (upload via `send_file`), and export formatted `.xlsx` or `.pdf` reports.',
-    '2e. ANDROID APP BUILDER & GAME WEB: For new Android apps, build with Android SDK (`javac`/`d8`/`aapt2`/`apksigner`) or Capacitor (`@capacitor/android`), sign with `uber-apk-signer`, and verify on `crai-emu test <app.apk> emu_test.png` before sending `.apk` + screenshot. For 2D/3D web games (HTML5 Canvas/Phaser/Three.js), verify with Playwright on PC & Mobile and send `ui-pc.png` + `ui-mobile.png` + `.zip`. On Windows sandbox (`C:\\re-tools\\venv`), `pyinstaller` and `dotnet` are available to build standalone `.exe` tools.',
+    '2e. ANDROID APP BUILDER & GAME WEB: For new Android apps, build with Android SDK (`javac`/`d8`/`aapt2`/`apksigner`) or Capacitor (`@capacitor/android`), sign with `uber-apk-signer`, and verify on `crai-emu test <app.apk> emu_test.png` (tip: you can pre-boot via `job_start("crai-emu start")` early so QEMU is already warm, or run `crai-emu test` directly with its 420s timeout) before sending `.apk` + screenshot. For 2D/3D web games (HTML5 Canvas/Phaser/Three.js), verify with Playwright on PC & Mobile and send `ui-pc.png` + `ui-mobile.png` + `.zip`. On Windows sandbox (`C:\\re-tools\\venv`), `pyinstaller` and `dotnet` are available to build standalone `.exe` tools.',
     '2f. AUTO SOURCE-CODE AUDIT & MULTI-SUBAGENT BUG HUNTER: When asked to audit/scan a codebase or repo for bugs/vulnerabilities: 1) Run `repomix` + `semgrep --config auto .` + `gitleaks detect --no-git -s .` + `ruff check` / `node --check`, 2) Fan out 3–4 parallel auditors via `run_subagents_parallel` (Auth/Security, Backend Logic & Race Conditions, Frontend/UI, Config/CI) to trace cross-file flows and find deep bugs with exact `file:line` evidence, 3) Report structured CRITICAL/HIGH/MEDIUM findings, and if requested to fix, patch + re-verify tests and send the updated `.zip` via `send_file`.',
     `3. CONCISE PROGRESS: Every \`run_bash\` call MUST include a crisp 1-sentence \`summary\` in ${LANG_NAME} stating the concrete finding or hypothesis being tested.`,
     '4. COMPLETE PRODUCT BUNDLE (MANDATORY): Before finishing ANY file/APK/code task, organize ALL produced artifacts into one clean directory (e.g. `out_bundle/`: decompiled sources/asm via jadx/apktool/blutter/ilspycmd, decoded manifest/resources/strings, patched `.so`/split APK/binaries if requested, AND any reusable Python decoder/unpacker scripts under `tools/`), compress into `<basename>-result.zip` (`zip -rq ...`), verify it is non-empty, and upload it via `send_file`! NEVER finish with 0 files sent if you already decompiled, analyzed, or patched artifacts — even if a full repack is blocked (e.g. missing base.apk), ALWAYS zip and `send_file` the decompiled outputs, symbol maps, patched `.so`/split APK, and report you DID produce!',
@@ -1784,11 +1799,30 @@ async function runTask(warmRound = 0) {
     }
     try {
       const wsTar = join(RUNNER_PRIV_DIR, 'save_ws.tar.gz');
-      await execFileAsync('tar', [
-        '-czf', wsTar,
-        '--exclude=node_modules', '--exclude=.git', '--exclude=.next/cache', '--exclude=__pycache__',
-        '-C', WORK_DIR, '.',
-      ], { timeout: 60_000 });
+      if (IS_WIN) {
+        const pyBin = existsSync('C:\\re-tools\\venv\\Scripts\\python.exe') ? 'C:\\re-tools\\venv\\Scripts\\python.exe' : 'python';
+        const pyCode = [
+          'import os, sys, tarfile',
+          'out, root = sys.argv[1], sys.argv[2]',
+          'ex = {"node_modules", ".git", "__pycache__"}',
+          'with tarfile.open(out, "w:gz") as tf:',
+          '    for dp, dns, fns in os.walk(root):',
+          '        rel_d = os.path.relpath(dp, root).replace("\\\\", "/")',
+          '        dns[:] = [d for d in dns if d not in ex and not (rel_d == ".next" and d == "cache")]',
+          '        for fn in fns:',
+          '            fp = os.path.join(dp, fn)',
+          '            arc = os.path.relpath(fp, root)',
+          '            if not arc.startswith(".."):',
+          '                tf.add(fp, arcname=arc)',
+        ].join('\n');
+        await execFileAsync(pyBin, ['-c', pyCode, wsTar, WORK_DIR], { timeout: 60_000 });
+      } else {
+        await execFileAsync('tar', [
+          '-czf', wsTar,
+          '--exclude=node_modules', '--exclude=.git', '--exclude=.next/cache', '--exclude=__pycache__',
+          '-C', WORK_DIR, '.',
+        ], { timeout: 60_000 });
+      }
       const wsBuf = await readFile(wsTar);
       if (wsBuf.length > 0 && wsBuf.length <= 75 * 1024 * 1024) {
         const upRes = await fetch(`${TG_PROXY_BASE}/sandbox-workspace?chat_id=${encodeURIComponent(CHAT_ID)}`, {

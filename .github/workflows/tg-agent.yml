@@ -55,8 +55,8 @@ concurrency:
 
 jobs:
   agent-sandbox:
-    # GitHub Actions endsWith() matches case-insensitively.
-    if: ${{ !(endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi')) }}
+    # GitHub Actions endsWith() and contains() match case-insensitively.
+    if: ${{ !(endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') || contains(inputs.extra_files, '.exe"') || contains(inputs.extra_files, '.dll"') || contains(inputs.extra_files, '.msi"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -945,7 +945,7 @@ jobs:
 
   agent-sandbox-windows:
     # Keep this complementary to the Linux job using the same case-insensitive suffixes.
-    if: ${{ (endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi')) }}
+    if: ${{ (endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') || contains(inputs.extra_files, '.exe"') || contains(inputs.extra_files, '.dll"') || contains(inputs.extra_files, '.msi"')) }}
     runs-on: windows-latest
     timeout-minutes: 350
     steps:
