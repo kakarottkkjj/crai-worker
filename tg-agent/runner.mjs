@@ -1794,7 +1794,7 @@ async function runTask(warmRound = 0) {
       if (!j.done) {
         try { j.child.kill('SIGKILL'); } catch {}
         if (IS_WIN && j.child?.pid) execFileAsync('taskkill', ['/F', '/T', '/PID', String(j.child.pid)]).catch(() => {});
-        if (!IS_WIN && j.jobTag) shellIsolation.killJob(j.jobTag);
+        if (!IS_WIN && j.jobTag) { try { shellIsolation.killJob(j.jobTag); } catch {} }
       }
     }
     try {
@@ -2009,7 +2009,7 @@ async function runTask(warmRound = 0) {
       if (!j.done) {
         try { j.child.kill('SIGKILL'); } catch {}
         if (IS_WIN && j.child?.pid) execFileAsync('taskkill', ['/F', '/T', '/PID', String(j.child.pid)]).catch(() => {});
-        if (!IS_WIN && j.jobTag) shellIsolation.killJob(j.jobTag);
+        if (!IS_WIN && j.jobTag) { try { shellIsolation.killJob(j.jobTag); } catch {} }
       }
     }
   }
@@ -2114,7 +2114,7 @@ async function main() {
     if (!j.done) {
       try { j.child.kill('SIGKILL'); } catch {}
       if (IS_WIN && j.child?.pid) execFileAsync('taskkill', ['/F', '/T', '/PID', String(j.child.pid)]).catch(() => {});
-      if (!IS_WIN && j.jobTag) shellIsolation.killJob(j.jobTag);
+      if (!IS_WIN && j.jobTag) { try { shellIsolation.killJob(j.jobTag); } catch {} }
     }
   }
   await fetch(`${TG_PROXY_BASE}/sandbox-poll`, {
