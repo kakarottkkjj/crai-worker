@@ -261,7 +261,12 @@ jobs:
               [ -x "$NDK_BIN/llvm-strip" ] && ln -sf "$NDK_BIN/llvm-strip" /tmp/re-tools/bin/ndk-strip
             fi
             [ -x "$SDK/platform-tools/adb" ] && ln -sf "$SDK/platform-tools/adb" /tmp/re-tools/bin/adb
+            if [ ! -x "$SDK/emulator/emulator" ]; then
+              CMDL_E="$(ls -1d "$SDK"/cmdline-tools/*/bin 2>/dev/null | sort -V | tail -n 1)"
+              [ -n "$CMDL_E" ] && (yes | "$CMDL_E/sdkmanager" "emulator" >/dev/null 2>&1 || true)
+            fi
             [ -x "$SDK/emulator/emulator" ] && ln -sf "$SDK/emulator/emulator" /tmp/re-tools/bin/emulator
+            [ -d "$SDK/emulator" ] && echo "$SDK/emulator" >> "$GITHUB_PATH" || true
             CMDLINE=$(ls -1d "$SDK"/cmdline-tools/*/bin 2>/dev/null | sort -V | tail -n 1)
             if [ -n "$CMDLINE" ]; then
               [ -x "$CMDLINE/sdkmanager" ] && ln -sf "$CMDLINE/sdkmanager" /tmp/re-tools/bin/sdkmanager
@@ -272,8 +277,8 @@ jobs:
             curl -sSL "https://github.com/imkamaran/avd-kernelsu-x86_64-MultiSU/releases/latest/download/avd-ksu.py" -o /tmp/re-tools/bin/avd-ksu.py || true
             chmod +x /tmp/re-tools/bin/avd-ksu.py 2>/dev/null || true
           fi
-          mkdir -p /tmp/re-tools/avd-ksu-cache
-          chmod -R a+rwX /tmp/re-tools/avd-ksu-cache 2>/dev/null || true
+            mkdir -p /tmp/crai-avd-ksu-cache
+            chmod -R a+rwX /tmp/crai-avd-ksu-cache 2>/dev/null || true
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           if [ ! -f /tmp/re-tools/android/android.jar ]; then
             curl -sSL https://raw.githubusercontent.com/Sable/android-platforms/master/android-34/android.jar -o /tmp/re-tools/android/android.jar || true
@@ -304,8 +309,8 @@ jobs:
             curl -sSL "https://github.com/imkamaran/avd-kernelsu-x86_64-MultiSU/releases/latest/download/avd-ksu.py" -o /tmp/re-tools/bin/avd-ksu.py || true
             chmod +x /tmp/re-tools/bin/avd-ksu.py 2>/dev/null || true
           fi
-          mkdir -p /tmp/re-tools/avd-ksu-cache
-          chmod -R a+rwX /tmp/re-tools/avd-ksu-cache 2>/dev/null || true
+            mkdir -p /tmp/crai-avd-ksu-cache
+            chmod -R a+rwX /tmp/crai-avd-ksu-cache 2>/dev/null || true
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ -d "$SDK_DIR" ]; then
@@ -367,7 +372,8 @@ jobs:
               ;;
             start-ksu)
               VARIANT="${2:-kernelsu-next}"
-              export AVD_KSU_CACHE="/tmp/re-tools/avd-ksu-cache"
+          export AVD_KSU_CACHE="/tmp/crai-avd-ksu-cache"
+          mkdir -p "$AVD_KSU_CACHE" 2>/dev/null || true
               KSU_IMG="system-images;android-34;google_apis_playstore;x86_64"
               KSU_AVD="crai_ksu_avd"
               KSU_RAMDISK="$ANDROID_AVD_HOME/ksu-ramdisk.img"
@@ -511,7 +517,7 @@ jobs:
                               f.write(json.dumps(entry, ensure_ascii=False) + "\n")
                       except Exception:
                           pass
-                  MITMPY
+          MITMPY
                   pkill -f "mitmdump.*-p $PORT" 2>/dev/null || true
                   : > /tmp/crai-sandbox-work/traffic.jsonl
                   nohup mitmdump -q -p "$PORT" --set block_global=false -s /tmp/crai-sandbox-work/.mitm_addon.py >/tmp/crai-sandbox-work/.mitm.log 2>&1 &
