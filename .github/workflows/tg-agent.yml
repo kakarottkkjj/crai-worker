@@ -931,6 +931,20 @@ jobs:
           TRIEOF
           chmod +x /tmp/re-tools/bin/crai-triage
 
+      - name: Install KernelPatch toolkit (kptools/kpuser/kpimg + demo KPM)
+        run: |
+          # Best effort — kernel-first crack toolkit (bmax121/KernelPatch 0.14.0).
+          sudo mkdir -p /tmp/re-tools/kp
+          cd /tmp/re-tools/kp
+          base=https://github.com/bmax121/KernelPatch/releases/download/0.14.0
+          for f in kptools-android kpuser.zip kpimg-android demo-hello.kpm demo-inlinehook.kpm demo-syscallhook.kpm android14-5.15_kernelpatch.ko; do
+            sudo curl -fsSL --retry 2 -o "$f" "$base/$f" || true
+          done
+          sudo unzip -o -q kpuser.zip -d kpuser 2>/dev/null || true
+          sudo chmod -R a+rX /tmp/re-tools/kp 2>/dev/null || true
+          sudo find /tmp/re-tools/kp -type f -exec chmod +x {} + 2>/dev/null || true
+          ls -la /tmp/re-tools/kp | head -25
+
       - name: Harden tool caches against sandbox writes (Linux)
         run: |
           # DSH/MCP now run as `nobody`: root-own the cached toolchains and strip

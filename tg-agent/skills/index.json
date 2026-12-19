@@ -1234,5 +1234,11 @@
     "file": "xposed-string-xor-sha256-decoder.md",
     "desc": "Xposed Module Custom String Obfuscation (Base64 + SHA256 XOR Keystream). Tags: android, xposed, string-obfuscation, reverse-engineering, jadx, smali",
     "core": false
+  },
+  {
+    "id": "kernel-first-crack",
+    "file": "kernel-first-crack.md",
+    "desc": "Kernel-first Android crack playbook for the CRAI sandbox — KernelPatch/KPM (kptools/kpuser/kpimg, .kpm modules), KernelSU modules, kernel-level memory patch & syscall hooks instead of Frida.",
+    "core": false
   }
 ]
