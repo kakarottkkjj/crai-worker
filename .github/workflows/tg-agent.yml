@@ -1,4 +1,4 @@
-name: CRAI Telegram Agent Sandbox
+﻿name: CRAI Telegram Agent Sandbox
 
 on:
   workflow_dispatch:
@@ -97,7 +97,7 @@ jobs:
       - name: Cache KernelSU emulator quickboot snapshot (ksu_ready)
         uses: actions/cache@v4
         with:
-          path: /tmp/crai-sandbox-work/.avd/crai_ksu_avd/snapshots
+          path: /tmp/crai-sandbox-work/.avd/crai_ksu_avd.avd/snapshots
           key: crai-ksu-snap-v1-x86_64-android14-ksunext
           restore-keys: |
             crai-ksu-snap-v1-x86_64-android14-
@@ -107,7 +107,7 @@ jobs:
           EMU_SNAPSHOT_URL: ${{ vars.EMU_SNAPSHOT_URL }}
         run: |
           if [ -z "$EMU_SNAPSHOT_URL" ]; then echo "no EMU_SNAPSHOT_URL -> skip (cold boot will create snapshot)"; exit 0; fi
-          SNAP_DIR=/tmp/crai-sandbox-work/.avd/crai_ksu_avd/snapshots
+          SNAP_DIR=/tmp/crai-sandbox-work/.avd/crai_ksu_avd.avd/snapshots
           if [ -d "$SNAP_DIR/ksu_ready" ]; then echo "snapshot already restored from actions cache"; exit 0; fi
           mkdir -p "$SNAP_DIR"
           curl -fsSL --retry 3 "$EMU_SNAPSHOT_URL" -o /tmp/ksu_ready.tar.zst
@@ -417,7 +417,7 @@ jobs:
               ACCEL="-no-accel"
               [ -w /dev/kvm ] && ACCEL="-accel on"
           echo "[crai-emu] booting KernelSU-rooted Android 14 emulator ($ACCEL)..."
-          KSU_SNAP_DIR="$ANDROID_AVD_HOME/$KSU_AVD/snapshots/ksu_ready"
+          KSU_SNAP_DIR="$ANDROID_AVD_HOME/$KSU_AVD.avd/snapshots/ksu_ready"
           BOOT_FLAGS="-no-snapshot-load"
           if [ -d "$KSU_SNAP_DIR" ]; then BOOT_FLAGS="-snapshot ksu_ready -no-snapshot-save"; echo "[crai-emu] quickboot snapshot found -> loading ksu_ready"; fi
           nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim $BOOT_FLAGS -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
