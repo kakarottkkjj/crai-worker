@@ -94,6 +94,14 @@ jobs:
           path: /usr/local/lib/android/sdk/system-images/android-34/google_apis_playstore/x86_64
           key: crai-android34-play-x86_64-v1
 
+      - name: Cache KernelSU emulator quickboot snapshot (ksu_ready)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/crai-sandbox-work/.avd/crai_ksu_avd/snapshots
+          key: crai-ksu-snap-v1-x86_64-android14-ksunext
+          restore-keys: |
+            crai-ksu-snap-v1-x86_64-android14-
+
       - name: Cache Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data
         id: cache-pw
         uses: actions/cache@v4
