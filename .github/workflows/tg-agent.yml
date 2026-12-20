@@ -1,4 +1,4 @@
-﻿name: CRAI Telegram Agent Sandbox
+name: CRAI Telegram Agent Sandbox
 
 on:
   workflow_dispatch:
@@ -426,7 +426,8 @@ jobs:
                 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
                 sleep 2
               done
-          sleep 3
+          adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+          sleep 18
           if [ ! -d "$KSU_SNAP_DIR" ]; then adb emu avd snapshot save ksu_ready >/dev/null 2>&1 || true; echo "[crai-emu] quickboot snapshot saved (ksu_ready)"; fi
           echo "[crai-emu] verifying KernelSU root:"
               adb shell "su -c id" || true
