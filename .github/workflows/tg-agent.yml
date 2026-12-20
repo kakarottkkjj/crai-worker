@@ -1,4 +1,4 @@
-﻿name: CRAI Telegram Agent Sandbox
+name: CRAI Telegram Agent Sandbox
 
 on:
   workflow_dispatch:
@@ -71,6 +71,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Free disk space (base bloat — safe A-list)
+        run: |
+          set +e
+          echo "== df before"; df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/chromium /opt/google/chrome /opt/microsoft/msedge /usr/share/swift 2>/dev/null
+          sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb 2>/dev/null
+          rm -rf "$HOME/.gradle" "$HOME/.m2" "$HOME/.cargo/registry" "$HOME/.cache" 2>/dev/null
+          sudo docker system prune -af >/dev/null 2>&1 || true
+          if [ -f /swap.img ]; then sudo swapoff /swap.img 2>/dev/null; sudo rm -f /swap.img 2>/dev/null; fi
+          echo "== df after"; df -h /
 
       - name: Install dsh agent runtime
         run: |
