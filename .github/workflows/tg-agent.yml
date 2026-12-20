@@ -1,4 +1,4 @@
-name: CRAI Telegram Agent Sandbox
+﻿name: CRAI Telegram Agent Sandbox
 
 on:
   workflow_dispatch:
@@ -368,7 +368,7 @@ jobs:
               ACCEL="-no-accel"
               [ -w /dev/kvm ] && ACCEL="-accel on"
               echo "[crai-emu] booting headless emulator ($ACCEL)..."
-              nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+              nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 8192 -cores 4 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
               adb wait-for-device
               for i in $(seq 1 90); do
                 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
@@ -420,7 +420,7 @@ jobs:
           KSU_SNAP_DIR="$ANDROID_AVD_HOME/$KSU_AVD.avd/snapshots/ksu_ready"
           BOOT_FLAGS="-no-snapshot-load"
           if [ -d "$KSU_SNAP_DIR" ]; then BOOT_FLAGS="-snapshot ksu_ready -no-snapshot-save"; echo "[crai-emu] quickboot snapshot found -> loading ksu_ready"; fi
-          nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim $BOOT_FLAGS -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+          nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim $BOOT_FLAGS -gpu swiftshader_indirect -memory 8192 -cores 4 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
               adb wait-for-device
               for i in $(seq 1 120); do
                 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
@@ -478,7 +478,7 @@ jobs:
               KSU_RAMDISK="$ANDROID_AVD_HOME/ksu-ramdisk.img"
               ACCEL="-no-accel"
               [ -w /dev/kvm ] && ACCEL="-accel on"
-              nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim -no-snapshot-load -gpu swiftshader_indirect -memory 4096 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
+              nohup emulator -avd "$KSU_AVD" -ramdisk "$KSU_RAMDISK" -no-window -no-audio -no-boot-anim -no-snapshot-load -gpu swiftshader_indirect -memory 8192 -cores 4 $ACCEL >/tmp/crai-sandbox-work/.emu.log 2>&1 &
               adb wait-for-device
               for i in $(seq 1 120); do
                 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
