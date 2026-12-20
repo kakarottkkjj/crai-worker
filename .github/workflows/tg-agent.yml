@@ -102,6 +102,18 @@ jobs:
           restore-keys: |
             crai-ksu-snap-v1-x86_64-android14-
 
+      - name: Restore KernelSU emulator snapshot from GitHub release (if not cached)
+        env:
+          EMU_SNAPSHOT_URL: ${{ vars.EMU_SNAPSHOT_URL }}
+        run: |
+          if [ -z "$EMU_SNAPSHOT_URL" ]; then echo "no EMU_SNAPSHOT_URL -> skip (cold boot will create snapshot)"; exit 0; fi
+          SNAP_DIR=/tmp/crai-sandbox-work/.avd/crai_ksu_avd/snapshots
+          if [ -d "$SNAP_DIR/ksu_ready" ]; then echo "snapshot already restored from actions cache"; exit 0; fi
+          mkdir -p "$SNAP_DIR"
+          curl -fsSL --retry 3 "$EMU_SNAPSHOT_URL" -o /tmp/ksu_ready.tar.zst
+          tar --zstd -xf /tmp/ksu_ready.tar.zst -C "$SNAP_DIR" && echo "snapshot restored from release asset"
+          rm -f /tmp/ksu_ready.tar.zst
+
       - name: Cache Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data
         id: cache-pw
         uses: actions/cache@v4
