@@ -40,3 +40,12 @@ Priority order for bot tasks: **static patch → kernel (KPM / KernelSU module) 
 ## 4. After kernel patch
 - Always verify deliverable by opening the app/emulator and capturing evidence; report exact offsets, module names, hook signatures.
 - If KPM route is blocked, fall back: static smali/native patch → LSPosed module → Frida.
+
+## 5. VERIFIED (2026-12-20) — emulator x86_64: KernelSU + ZygiskNext + LSPosed works, KPM does not
+- Probe in `crai-emu start-ksu` (Android 14 x86_64, kernel 6.1.23-ranchu, KernelSU-Next LKM):
+  - **No KernelPatch** in kernel (`kpatch` strings = 0, no `/dev/kpatch`), upstream supports **arm64 only**, bundled `kernelpatch.ko`/`kpimg` are arm64 → KPM cannot load. Do not waste time retrying KPM on x86_64.
+  - `crai-emu setup-lsposed` → downloads ZygiskNext + LSPosed, installs via `ksu-install` → **works**.
+  - Test module `com.crai.hookmod` hooking `com.crai.samplehost` → `Secret.get()`: module ON = hooked value, module OFF = ORIGINAL_VALUE (verified with screenshots + logcat).
+- Recipe for fast hooks on this emulator: build a minimal **LSPosed module APK** (XposedBridge hook in `IXposedHookLoadPackage`, `assets/xposed_init`, manifest `xposedmodule` meta-data) → sign (uber-apk-signer) → `crai-emu lsposed-enable <module.apk> <target.package>` → launch target → check `crai-emu lsposed-log` / `logcat` for `LSPosed: Hooking ...`.
+- Need root shell first: `crai-emu start-ksu` then `adb shell su -c id` must work; if `su` missing, run `avd-ksu.py ksud --variant kernelsu-next` (KernelSU manager) — see the probe report delivered in the admin chat.
+- KPM path is only worth it with **arm64 hardware/emulator** (APatch/KernelPatch-patched boot.img).

@@ -1240,5 +1240,11 @@
     "file": "kernel-first-crack.md",
     "desc": "Kernel-first Android crack playbook for the CRAI sandbox — KernelPatch/KPM (kptools/kpuser/kpimg, .kpm modules), KernelSU modules, kernel-level memory patch & syscall hooks instead of Frida.",
     "core": false
+  },
+  {
+    "id": "lsposed-hook-module",
+    "file": "lsposed-hook-module.md",
+    "desc": "Build and deploy a minimal LSPosed/Xposed module APK to hook a target Android app in the crai-emu KernelSU emulator (ZygiskNext + LSPosed, no Frida). Verified recipe: module ON vs OFF comparison, logcat/lsposed-log evidence.",
+    "core": false
   }
 ]
