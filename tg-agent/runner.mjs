@@ -2152,8 +2152,10 @@ async function runTask(warmRound = 0) {
               ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
               ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
             }
-          : { TMPDIR: '/tmp' }),
-        LANG: process.env.LANG || 'C.UTF-8',
+      : { TMPDIR: '/tmp' }),
+  ...(process.env.GH_TOKEN ? { GH_TOKEN: process.env.GH_TOKEN } : {}),
+  ...(process.env.GITHUB_REPOSITORY ? { GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY } : {}),
+  LANG: process.env.LANG || 'C.UTF-8',
         ...dshToolEnv,
         DSH_HOME: dshHome,
         DSH_PERMISSION_MODE,
