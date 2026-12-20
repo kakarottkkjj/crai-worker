@@ -55,6 +55,8 @@ concurrency:
 
 jobs:
   agent-sandbox:
+    permissions:
+      contents: write
     # GitHub Actions endsWith() and contains() match case-insensitively.
     if: ${{ !(endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') || contains(inputs.extra_files, '.exe"') || contains(inputs.extra_files, '.dll"') || contains(inputs.extra_files, '.msi"')) }}
     runs-on: ubuntu-latest
@@ -122,8 +124,13 @@ jobs:
           if [ -d "$SNAP_DIR/ksu_ready" ]; then echo "snapshot already restored from actions cache"; exit 0; fi
           mkdir -p "$SNAP_DIR"
           curl -fsSL --retry 3 "$EMU_SNAPSHOT_URL" -o /tmp/ksu_ready.tar.zst
-          tar --zstd -xf /tmp/ksu_ready.tar.zst -C "$SNAP_DIR" && echo "snapshot restored from release asset"
-          rm -f /tmp/ksu_ready.tar.zst
+          TMPX=$(mktemp -d)
+          tar --zstd -xf /tmp/ksu_ready.tar.zst -C "$TMPX"
+          if [ -d "$TMPX/ksu_ready" ]; then mv "$TMPX/ksu_ready" "$SNAP_DIR/ksu_ready";
+          elif [ -d "$TMPX/snapshots/ksu_ready" ]; then mv "$TMPX/snapshots/ksu_ready" "$SNAP_DIR/ksu_ready";
+          else echo "ERROR: ksu_ready not found in archive"; find "$TMPX" -maxdepth 3 | head -20; exit 1; fi
+          rm -rf "$TMPX" /tmp/ksu_ready.tar.zst
+          echo "snapshot restored from release asset"
 
       - name: Cache Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data
         id: cache-pw
@@ -1004,6 +1011,7 @@ jobs:
       - name: Run isolated AI Agent Sandbox
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
           CRAI_API_BASE: https://crai.dpdns.org/v1
           GH_RUN_ID: ${{ github.run_id }}
