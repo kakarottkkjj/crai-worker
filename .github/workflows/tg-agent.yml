@@ -110,27 +110,35 @@ jobs:
       - name: Cache KernelSU emulator quickboot snapshot (ksu_ready)
         uses: actions/cache@v4
         with:
-          path: /tmp/crai-sandbox-work/.avd/crai_ksu_avd.avd/snapshots
-          key: crai-ksu-snap-v1-x86_64-android14-ksunext
+          path: /tmp/crai-sandbox-work/.ksu-snap-hold
+          key: crai-ksu-snap-v2-x86_64-android14-ksunext
           restore-keys: |
-            crai-ksu-snap-v1-x86_64-android14-
+            crai-ksu-snap-v2-x86_64-android14-
 
       - name: Restore KernelSU emulator snapshot from GitHub release (if not cached)
         env:
           EMU_SNAPSHOT_URL: ${{ vars.EMU_SNAPSHOT_URL }}
         run: |
           if [ -z "$EMU_SNAPSHOT_URL" ]; then echo "no EMU_SNAPSHOT_URL -> skip (cold boot will create snapshot)"; exit 0; fi
-          SNAP_DIR=/tmp/crai-sandbox-work/.avd/crai_ksu_avd.avd/snapshots
-          if [ -d "$SNAP_DIR/ksu_ready" ]; then echo "snapshot already restored from actions cache"; exit 0; fi
-          mkdir -p "$SNAP_DIR"
-          curl -fsSL --retry 3 "$EMU_SNAPSHOT_URL" -o /tmp/ksu_ready.tar.zst
-          TMPX=$(mktemp -d)
-          tar --zstd -xf /tmp/ksu_ready.tar.zst -C "$TMPX"
-          if [ -d "$TMPX/ksu_ready" ]; then mv "$TMPX/ksu_ready" "$SNAP_DIR/ksu_ready";
-          elif [ -d "$TMPX/snapshots/ksu_ready" ]; then mv "$TMPX/snapshots/ksu_ready" "$SNAP_DIR/ksu_ready";
-          else echo "ERROR: ksu_ready not found in archive"; find "$TMPX" -maxdepth 3 | head -20; exit 1; fi
-          rm -rf "$TMPX" /tmp/ksu_ready.tar.zst
-          echo "snapshot restored from release asset"
+          HOLD=/tmp/crai-sandbox-work/.ksu-snap-hold
+          if [ ! -f "$HOLD/ksu_ready/snapshot.pb" ]; then
+            mkdir -p "$HOLD"
+            curl -fsSL --retry 3 "$EMU_SNAPSHOT_URL" -o /tmp/ksu_ready.tar.zst
+            TMPX=$(mktemp -d)
+            tar --zstd -xf /tmp/ksu_ready.tar.zst -C "$TMPX"
+            if [ -d "$TMPX/ksu_ready" ]; then mv "$TMPX/ksu_ready" "$HOLD/ksu_ready";
+            elif [ -d "$TMPX/snapshots/ksu_ready" ]; then mv "$TMPX/snapshots/ksu_ready" "$HOLD/ksu_ready";
+            else echo "ERROR: ksu_ready not found in archive"; find "$TMPX" -maxdepth 3 | head -20; exit 1; fi
+            rm -rf "$TMPX" /tmp/ksu_ready.tar.zst
+            echo "snapshot restored from release asset (held for AVD seed)"
+          else
+            echo "snapshot already in hold (actions cache)"
+          fi
+          # AVD creation + snapshot placement happens in crai-emu start-ksu as nobody.
+          chmod -R a+rwX "$HOLD" 2>/dev/null || true
+          chown -R 65534:65534 "$HOLD" 2>/dev/null || true
+          mkdir -p /tmp/crai-sandbox-work/.avd
+          chmod -R a+rwX /tmp/crai-sandbox-work/.avd 2>/dev/null || true
 
       - name: Cache Playwright, agent-browser, repomix, Lighthouse, Semgrep, Gitleaks, Ruff, Webcrack, Cloudflared & Deep RE/Data
         id: cache-pw
@@ -429,6 +437,15 @@ jobs:
               fi
               if ! avdmanager list avd 2>/dev/null | grep -q "Name: $KSU_AVD"; then
                 echo "no" | avdmanager create avd -n "$KSU_AVD" -k "$KSU_IMG" --force >/dev/null
+              fi
+              chmod -R a+rwX "$ANDROID_AVD_HOME" 2>/dev/null || true
+              SNAP_HOLD="/tmp/crai-sandbox-work/.ksu-snap-hold/ksu_ready"
+              KSU_SNAP_TARGET="$ANDROID_AVD_HOME/$KSU_AVD.avd/snapshots/ksu_ready"
+              if [ -f "$SNAP_HOLD/snapshot.pb" ] && [ ! -f "$KSU_SNAP_TARGET/snapshot.pb" ]; then
+                mkdir -p "$ANDROID_AVD_HOME/$KSU_AVD.avd/snapshots"
+                cp -a "$SNAP_HOLD" "$KSU_SNAP_TARGET"
+                chmod -R a+rwX "$KSU_SNAP_TARGET" 2>/dev/null || true
+                echo "[crai-emu] seeded snapshot installed into AVD: ksu_ready"
               fi
               echo "[crai-emu] patching ramdisk with $VARIANT via avd-ksu.py..."
               python3 /tmp/re-tools/bin/avd-ksu.py patch --avd "$KSU_AVD" --variant "$VARIANT" --allow-shell --out "$KSU_RAMDISK"
