@@ -449,6 +449,7 @@ jobs:
                 adb shell "su -c id" || true
                 if [ "$OKROOT" != "1" ]; then echo "[crai-emu] ERROR: auto-ksud fallback did not yield uid=0"; exit 1; fi
               fi
+              if [ "${CRAI_EMU_FRIDA:-0}" = "1" ]; then
               FVER=$(frida --version 2>/dev/null || echo "16.5.9")
               if [ ! -f /tmp/crai-sandbox-work/.frida-server ]; then
                 curl -sSL "https://github.com/frida/frida/releases/download/${FVER}/frida-server-${FVER}-android-x86_64.xz" -o /tmp/crai-sandbox-work/.fs.xz
@@ -459,6 +460,9 @@ jobs:
               adb shell "su -c 'chmod 755 /data/local/tmp/frida-server && pkill frida-server 2>/dev/null || true'" || true
               adb shell "su -c 'nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &'" || true
               sleep 2
+              else
+                echo "[crai-emu] frida-server auto-start disabled (anti-frida default: use KernelSU/KPM/Zygisk/dump/instrumentation instead; set CRAI_EMU_FRIDA=1 to enable)"
+              fi
               echo "[crai-emu] KernelSU ($VARIANT) ready!"
               ;;
             ksu-install)
@@ -503,7 +507,7 @@ jobs:
                 sleep 2
               done
               sleep 4
-              adb shell "su -c 'nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &'" || true
+              if [ "${CRAI_EMU_FRIDA:-0}" = "1" ]; then adb shell "su -c 'nohup /data/local/tmp/frida-server -D >/dev/null 2>&1 &'" || true; fi
               echo "[crai-emu] Vector/LSPosed status:"
               adb shell "su -c '/data/adb/modules/zygisk_vector/cli status 2>&1 || ls -la /data/adb/modules /data/adb/lspd/log 2>&1'" || true
               ;;
