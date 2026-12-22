@@ -3,54 +3,20 @@ name: CRAI Telegram Agent Sandbox
 on:
   workflow_dispatch:
     inputs:
-      chat_id:
-        description: 'Telegram chat ID'
+      job:
+        description: 'Opaque dispatch job id (payload fetched from CRAI portal by the runner)'
         required: true
         type: string
-      status_msg_id:
-        description: 'Telegram status message ID to live-edit'
+      kind:
+        description: 'Runner kind: linux or windows (chosen by the bot from file type)'
         required: true
-        type: string
-      file_id:
-        description: 'Telegram file_id (optional)'
-        required: false
-        default: ''
-        type: string
-      file_name:
-        description: 'Original filename (optional)'
-        required: false
-        default: ''
-        type: string
-      extra_files:
-        description: 'JSON array of additional {file_id, file_name} pairs (optional)'
-        required: false
-        default: ''
-        type: string
-      prompt:
-        description: 'User instruction'
-        required: true
-        type: string
-      model:
-        description: 'CRAI model id'
-        required: false
-        default: '1'
-        type: string
-      lang:
-        description: 'Response language (vi, en, zh, ru)'
-        required: false
-        default: 'vi'
-        type: string
-      relay_round:
-        description: 'Auto-relay continuation round (0 = initial)'
-        required: false
-        default: '0'
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: tg-agent-${{ inputs.chat_id }}
+  group: tg-agent-${{ inputs.job }}
   cancel-in-progress: true
 
 jobs:
@@ -58,7 +24,7 @@ jobs:
     permissions:
       contents: write
     # GitHub Actions endsWith() and contains() match case-insensitively.
-    if: ${{ !(endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') || contains(inputs.extra_files, '.exe"') || contains(inputs.extra_files, '.dll"') || contains(inputs.extra_files, '.msi"')) }}
+    if: ${{ inputs.kind != 'windows' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -1043,15 +1009,7 @@ jobs:
           CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
           CRAI_API_BASE: https://crai.dpdns.org/v1
           GH_RUN_ID: ${{ github.run_id }}
-          TG_CHAT_ID: ${{ inputs.chat_id }}
-          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
-          TG_FILE_ID: ${{ inputs.file_id }}
-          TG_FILE_NAME: ${{ inputs.file_name }}
-          TG_EXTRA_FILES: ${{ inputs.extra_files }}
-          TG_PROMPT: ${{ inputs.prompt }}
-          CRAI_MODEL: ${{ inputs.model }}
-          TG_LANG: ${{ inputs.lang }}
-          TG_RELAY_ROUND: ${{ inputs.relay_round }}
+          TG_JOB_ID: ${{ inputs.job }}
           CRAI_ENGINE: dsh
           CRAI_DSH_PERMISSION_MODE: danger-full-access
           CRAI_DSH_CONTEXT_WINDOW: '1000000'
@@ -1062,7 +1020,7 @@ jobs:
 
   agent-sandbox-windows:
     # Keep this complementary to the Linux job using the same case-insensitive suffixes.
-    if: ${{ (endsWith(inputs.file_name, '.exe') || endsWith(inputs.file_name, '.dll') || endsWith(inputs.file_name, '.msi') || contains(inputs.extra_files, '.exe"') || contains(inputs.extra_files, '.dll"') || contains(inputs.extra_files, '.msi"')) }}
+    if: ${{ inputs.kind == 'windows' }}
     runs-on: windows-latest
     timeout-minutes: 350
     steps:
@@ -1168,15 +1126,7 @@ jobs:
           CRAI_API_BASE: https://crai.dpdns.org/v1
           CRAI_WORK_DIR: C:\crai-work
           GH_RUN_ID: ${{ github.run_id }}
-          TG_CHAT_ID: ${{ inputs.chat_id }}
-          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
-          TG_FILE_ID: ${{ inputs.file_id }}
-          TG_FILE_NAME: ${{ inputs.file_name }}
-          TG_EXTRA_FILES: ${{ inputs.extra_files }}
-          TG_PROMPT: ${{ inputs.prompt }}
-          CRAI_MODEL: ${{ inputs.model }}
-          TG_LANG: ${{ inputs.lang }}
-          TG_RELAY_ROUND: ${{ inputs.relay_round }}
+          TG_JOB_ID: ${{ inputs.job }}
           CRAI_ENGINE: dsh
           CRAI_DSH_PERMISSION_MODE: danger-full-access
           CRAI_DSH_CONTEXT_WINDOW: '1000000'
@@ -1192,12 +1142,15 @@ jobs:
       - name: Report sandbox failure to the Telegram bot
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ inputs.chat_id }}
-          TG_STATUS_MSG_ID: ${{ inputs.status_msg_id }}
-          TG_RELAY_ROUND: ${{ inputs.relay_round }}
+          CRAI_API_KEY: ${{ secrets.CRAI_API_KEY }}
+          CRAI_API_BASE: https://crai.dpdns.org/v1
+          CRAI_JOB_ID: ${{ inputs.job }}
         run: |
-          payload=$(jq -cn --arg chat_id "$TG_CHAT_ID" --arg status_msg_id "$TG_STATUS_MSG_ID" \
-            --arg run_id "$GITHUB_RUN_ID" --arg repo "$GITHUB_REPOSITORY" --arg relay_round "$TG_RELAY_ROUND" \
+          origin="${CRAI_API_BASE%/v1}"
+          j=$(curl --fail --silent --max-time 10 -H "Authorization: Bearer $CRAI_API_KEY" "$origin/api/v1/agent/task/$CRAI_JOB_ID" | jq -r '.data // {}')
+          chat_id=$(echo "$j" | jq -r '.chat_id // ""'); status_msg_id=$(echo "$j" | jq -r '.status_msg_id // ""'); relay_round=$(echo "$j" | jq -r '.relay_round // "0"')
+          payload=$(jq -cn --arg chat_id "$chat_id" --arg status_msg_id "$status_msg_id" \
+            --arg run_id "$GITHUB_RUN_ID" --arg repo "$GITHUB_REPOSITORY" --arg relay_round "$relay_round" \
             '{$chat_id, $status_msg_id, $run_id, $repo, $relay_round, worker_failed: true}')
           curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 10 \
             -H "Authorization: Bearer $TG_BOT_TOKEN" -H 'Content-Type: application/json' \

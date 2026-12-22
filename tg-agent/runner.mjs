@@ -29,7 +29,7 @@ const NOFOLLOW = (process.platform !== 'win32' && typeof constants.O_NOFOLLOW ==
 const BOT_TOKEN = process.env.TG_BOT_TOKEN || '';
 let API_KEY = process.env.CRAI_API_KEY || '';
 const API_BASE = (process.env.CRAI_API_BASE || 'https://crai.dpdns.org/v1').replace(/\/+$/, '');
-const CHAT_ID = process.env.TG_CHAT_ID || '';
+let CHAT_ID = process.env.TG_CHAT_ID || '';
 let STATUS_MSG_ID = Number(process.env.TG_STATUS_MSG_ID || 0);
 let FILE_ID = (process.env.TG_FILE_ID || '').trim();
 let RAW_FILE_NAME = (process.env.TG_FILE_NAME || '').trim();
@@ -63,10 +63,48 @@ if (!IS_WIN) { try { chmodSync(RUNNER_PRIV_DIR, 0o700); } catch {} }
 const SPILL_DIR = join(RUNNER_PRIV_DIR, 'spill');
 const SESSION_LOG_PATH = join(RUNNER_PRIV_DIR, 'session.jsonl');
 const MAX_STEPS = 100;
-const RELAY_ROUND = Math.max(0, Number(process.env.TG_RELAY_ROUND || 0) || 0);
+let RELAY_ROUND = Math.max(0, Number(process.env.TG_RELAY_ROUND || 0) || 0);
 const MAX_RELAY_ROUNDS = 12;
 const RUNNER_STARTED_AT = Date.now();
 const RELAY_TIME_BUDGET_MS = 300 * 60_000;
+
+// Task payload delivery: GitHub Actions runs on PUBLIC repos, so the workflow is
+// dispatched with only an opaque job id. The real prompt/chat/file metadata is
+// fetched here from the CRAI portal (auth: this runner's CRAI_API_KEY) so the
+// public Actions logs never contain user content.
+const TG_JOB_ID = (process.env.TG_JOB_ID || '').trim();
+const PORTAL_ORIGIN = API_BASE.replace(/\/v1\/?$/, '');
+async function fetchTaskPayload() {
+  if (!TG_JOB_ID) return;
+  const url = `${PORTAL_ORIGIN}/api/v1/agent/task/${TG_JOB_ID}`;
+  let lastErr = '';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}` }, signal: AbortSignal.timeout(15000) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j?.success && j?.data) {
+        const d = j.data;
+        CHAT_ID = String(d.chat_id || CHAT_ID);
+        STATUS_MSG_ID = Number(d.status_msg_id || 0) || STATUS_MSG_ID;
+        FILE_ID = String(d.file_id || '').trim();
+        RAW_FILE_NAME = String(d.file_name || '').trim();
+        EXTRA_FILES_RAW = String(d.extra_files || '').trim();
+        USER_PROMPT = String(d.prompt || USER_PROMPT).trim();
+        MODEL = String(d.model || MODEL).trim();
+        LANG_CODE = String(d.lang || LANG_CODE).trim().toLowerCase();
+        RELAY_ROUND = Math.max(0, Number(d.relay_round || 0) || 0);
+        LANG_NAME = LANG_NAMES[LANG_CODE] || LANG_NAMES.vi;
+        return;
+      }
+      lastErr = `http_${r.status}`;
+    } catch (e) {
+      lastErr = e?.message || 'fetch_error';
+    }
+    await new Promise((res) => setTimeout(res, 3000 * (attempt + 1)));
+  }
+  throw new Error(`[runner] failed to fetch task payload for job ${TG_JOB_ID.slice(0, 8)}…: ${lastErr}`);
+}
+await fetchTaskPayload();
 let spillCounter = 0;
 let todoSummaryLine = '';
 let hasPendingTodos = false;
