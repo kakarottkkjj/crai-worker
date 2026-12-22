@@ -475,8 +475,13 @@ jobs:
               if ! adb shell "su -c id" 2>/dev/null | grep -q "uid=0"; then
                 echo "[crai-emu] no root after boot -> auto install ksud ($VARIANT)..."
                 python3 /tmp/re-tools/bin/avd-ksu.py ksud --variant "$VARIANT" --version v3.4.2 || true
-                sleep 2
+                OKROOT=0
+                for i in 1 2 3; do
+                  sleep 2
+                  if adb shell "su -c id" 2>/dev/null | grep -q "uid=0"; then OKROOT=1; break; fi
+                done
                 adb shell "su -c id" || true
+                if [ "$OKROOT" != "1" ]; then echo "[crai-emu] ERROR: auto-ksud fallback did not yield uid=0"; exit 1; fi
               fi
               FVER=$(frida --version 2>/dev/null || echo "16.5.9")
               if [ ! -f /tmp/crai-sandbox-work/.frida-server ]; then
