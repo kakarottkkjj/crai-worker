@@ -94,6 +94,7 @@ async function fetchTaskPayload() {
         LANG_CODE = String(d.lang || LANG_CODE).trim().toLowerCase();
         RELAY_ROUND = Math.max(0, Number(d.relay_round || 0) || 0);
         LANG_NAME = LANG_NAMES[LANG_CODE] || LANG_NAMES.vi;
+        if (d.runner_key) API_KEY = String(d.runner_key);
         return;
       }
       lastErr = `http_${r.status}`;
