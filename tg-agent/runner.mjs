@@ -29,6 +29,7 @@ const NOFOLLOW = (process.platform !== 'win32' && typeof constants.O_NOFOLLOW ==
 const BOT_TOKEN = process.env.TG_BOT_TOKEN || '';
 let API_KEY = process.env.CRAI_API_KEY || '';
 let TASK_RUNNER_KEY = '';
+let TASK_KEY_ID = '';
 const API_BASE = (process.env.CRAI_API_BASE || 'https://crai.dpdns.org/v1').replace(/\/+$/, '');
 let CHAT_ID = process.env.TG_CHAT_ID || '';
 let STATUS_MSG_ID = Number(process.env.TG_STATUS_MSG_ID || 0);
@@ -96,6 +97,7 @@ async function fetchTaskPayload() {
         RELAY_ROUND = Math.max(0, Number(d.relay_round || 0) || 0);
         LANG_NAME = LANG_NAMES[LANG_CODE] || LANG_NAMES.vi;
         if (d.runner_key) { TASK_RUNNER_KEY = String(d.runner_key); API_KEY = TASK_RUNNER_KEY; }
+        if (d.taskKeyId) TASK_KEY_ID = String(d.taskKeyId);
         return;
       }
       lastErr = `http_${r.status}`;
@@ -324,6 +326,7 @@ async function reportFailure(reason) {
       body: JSON.stringify({
         chat_id: CHAT_ID,
         run_id: process.env.GH_RUN_ID || '',
+        task_key_id: TASK_KEY_ID,
         status_msg_id: STATUS_MSG_ID,
         relay_round: RELAY_ROUND,
         repo: process.env.GITHUB_REPOSITORY,
@@ -3019,6 +3022,7 @@ async function runTask(warmRound = 0) {
         status_msg_id: STATUS_MSG_ID,
         repo: process.env.GITHUB_REPOSITORY,
         relay_round: RELAY_ROUND,
+        task_key_id: TASK_KEY_ID,
         file_name: fileInfo?.name || sentFileNames[0] || RAW_FILE_NAME || '',
         prompt: USER_PROMPT,
         report: memoryReport,
