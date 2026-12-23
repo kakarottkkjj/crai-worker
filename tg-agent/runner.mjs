@@ -3111,6 +3111,7 @@ async function main() {
     if (pollJson?.task) {
       warmRound++;
       const tk = pollJson.task;
+        RELAY_ROUND = 0;
       STATUS_MSG_ID = Number(tk.statusMsgId || 0);
       FILE_ID = String(tk.fileId || '').trim();
       RAW_FILE_NAME = String(tk.fileName || '').trim();
