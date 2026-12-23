@@ -28,6 +28,7 @@ const execFileAsync = promisify(execFile);
 const NOFOLLOW = (process.platform !== 'win32' && typeof constants.O_NOFOLLOW === 'number') ? constants.O_NOFOLLOW : 0;
 const BOT_TOKEN = process.env.TG_BOT_TOKEN || '';
 let API_KEY = process.env.CRAI_API_KEY || '';
+let TASK_RUNNER_KEY = '';
 const API_BASE = (process.env.CRAI_API_BASE || 'https://crai.dpdns.org/v1').replace(/\/+$/, '');
 let CHAT_ID = process.env.TG_CHAT_ID || '';
 let STATUS_MSG_ID = Number(process.env.TG_STATUS_MSG_ID || 0);
@@ -94,7 +95,7 @@ async function fetchTaskPayload() {
         LANG_CODE = String(d.lang || LANG_CODE).trim().toLowerCase();
         RELAY_ROUND = Math.max(0, Number(d.relay_round || 0) || 0);
         LANG_NAME = LANG_NAMES[LANG_CODE] || LANG_NAMES.vi;
-        if (d.runner_key) API_KEY = String(d.runner_key);
+        if (d.runner_key) { TASK_RUNNER_KEY = String(d.runner_key); API_KEY = TASK_RUNNER_KEY; }
         return;
       }
       lastErr = `http_${r.status}`;
@@ -1797,7 +1798,7 @@ async function runTask(warmRound = 0) {
       });
       if (kRes.ok) {
         const kj = await kRes.json().catch(() => null);
-        if (kj?.linked && kj?.apiKey) API_KEY = String(kj.apiKey);
+        if (!TASK_RUNNER_KEY && kj?.linked && kj?.apiKey) API_KEY = String(kj.apiKey);
       }
     } catch {}
   }
@@ -2092,7 +2093,8 @@ async function runTask(warmRound = 0) {
       if (!IS_WIN) await chmod(WORK_DIR, 0o777);
       // Start the localhost LLM proxy before writing the DSH home so the config
       // only ever points at this ephemeral endpoint.
-      llmProxy = await startLlmProxy(API_BASE, API_KEY);
+      if (TASK_RUNNER_KEY) API_KEY = TASK_RUNNER_KEY;
+    llmProxy = await startLlmProxy(API_BASE, API_KEY);
       // DSH_HOME holds DSH's own config/state. On Linux it is a fresh dir under
       // /tmp (TMPDIR may be runner-private) owned by nobody (0700) and writable by
       // DSH. The runner never stores secrets there. On Windows keep the old layout.
