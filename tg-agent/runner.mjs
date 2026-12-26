@@ -2871,10 +2871,34 @@ async function runTask(warmRound = 0) {
     }
   }
 
+  // --- Final report quality gate (2026-12-26) ---
+  // The free upstream model occasionally (a) emits its <thinking> block as the final
+  // message, or (b) writes shell commands as markdown text instead of calling tools
+  // ("let me check the workspace first" + ```bash ...```) and ends the turn. Both are
+  // progress narration, not a report for the user: reject them here so the synthesis
+  // path below produces a real summary from tool evidence + sent deliverables.
+  if (finalReply) {
+    const rawFinal = finalReply;
+    let cleaned = finalReply.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, ' ').replace(/<\/?think(?:ing)?>/gi, ' ').trim();
+    // Unclosed <thinking> (stream cut) or leaked CRAI chain-of-thought starts.
+    if (/<think(?:ing)?>/i.test(cleaned) || /Signal check\s*[—-]\s*interference/i.test(cleaned)) cleaned = '';
+    const fencedShell = /```\s*(?:bash|sh|shell|zsh|powershell|pwsh|cmd)\b/i.test(cleaned);
+    const narratedShell = /(?:^|\n)\s*(?:\$|>)\s*(?:cd|ls|find|cat|grep|python3?|curl|wget|sed|awk|chmod|unzip|apktool|jadx|frida|adb|readelf|objdump|strings)\b/i.test(cleaned);
+    const noMarker = cleaned.replace(/^\s*(?:\[\[Crai\]\([^)]*\)\]\s*)+/i, '');
+    const progressStart = /^\s*(?:để tôi |để mình |tôi sẽ |mình sẽ |let me |i'?ll |i will |first[, ]|trước tiên|kiểm tra trạng thái|kiểm tra lại file|xem cấu trúc|lock (?:on )?(?:the )?(?:workspace|target)|khảo sát|chốt chỗ nào|xem trước|soi )/i.test(noMarker);
+    const looksLikeNarration = (fencedShell || narratedShell) && (cleaned.length < 2500 || progressStart)
+      || (cleaned.length < 260 && progressStart);
+    if (looksLikeNarration) {
+      console.error(`[runner] final reply rejected as progress narration (len=${rawFinal.length})`);
+      cleaned = '';
+    }
+    finalReply = cleaned;
+  }
+
   // If tool loop ended without a final text answer, force 1 final synthesis call
   // (without tools) so the user ALWAYS receives a complete report!
   if (!finalReply) {
-    if (remainingMs() < 120_000 || abortController.signal.aborted) {
+    if (remainingMs() < 45_000 || abortController.signal.aborted) {
       // Not enough budget for another LLM round-trip; fall through to the fallback text.
     } else {
     await updateStatus('📝 Đang tổng hợp báo cáo kết quả chi tiết...', true);
@@ -2917,7 +2941,13 @@ async function runTask(warmRound = 0) {
   }
 
   if (!finalReply) {
-    finalReply = 'Chưa tạo được báo cáo kết quả cho yêu cầu này.';
+    // Deterministic, still-useful fallback instead of the old dead-end one-liner.
+    const sentLine = sentFileNames.length
+      ? (LANG_CODE === 'en' ? `Files delivered: ${sentFileNames.join(', ')}.` : `Đã gửi ${sentFileNames.length} tệp: ${sentFileNames.join(', ')}.`)
+      : (LANG_CODE === 'en' ? 'No finished file was produced.' : 'Chưa có tệp thành phẩm nào được gửi.');
+    finalReply = LANG_CODE === 'en'
+      ? `The run ended before the final report could be written. ${sentLine} Send another message to continue checking this task.`
+      : `Phiên chạy kết thúc trước khi kịp viết báo cáo tổng hợp. ${sentLine} Nhắn tiếp để mình kiểm tra lại / làm tiếp nếu cần.`;
   }
 
   // dsh-inspired Deliverable Safety Net: if the agent produced artifacts (e.g. out_bundle/, decompiled/, patched APK/zip)
